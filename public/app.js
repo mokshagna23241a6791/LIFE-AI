@@ -111,7 +111,7 @@ function resetPreview() {
   if (!$('generate').disabled) updateLabel();
 }
 function updateLabel() {
-  $('generate-label').textContent = 'Ask LIFE AI';
+  $('generate-label').textContent = 'Ask MOKSHAGNA AI';
 }
 function readGoal(input, alert) {
   const text = input.value.trim();
