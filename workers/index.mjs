@@ -43,9 +43,11 @@ export function createWorker(){
   // Public capability discovery contains no user data or credentials.
   if(config&&url.pathname==='/api/cloud'&&request.method==='GET')return json({configured:true});
   let supabaseAccess=false;
+  let cloudAdmissionUsed=false;
   if(config&&!operator&&!browserAccess&&request.headers.has('authorization')){
    const admission=await sharedBudget(env,'cloud');
    if(!admission.allowed)return json({error:'Authentication request allowance reached or unavailable.'},admission.status,admission.retryAfter?{'Retry-After':String(admission.retryAfter)}:{});
+   cloudAdmissionUsed=true;
    try{await cloudService(config).verifyIdentity(bearer(request.headers.get('authorization')));supabaseAccess=true;}catch{}
   }
   const loginCandidate=Boolean(config)&&url.pathname==='/api/cloud'&&request.method==='POST';
@@ -58,7 +60,7 @@ export function createWorker(){
    try{body=await readBounded(request,route.max);}catch(e){return json({error:e.status?e.message:'Unable to read request.'},e.status||400);}
   }
   if(!operator&&!browserAccess&&!supabaseAccess&&(!loginCandidate||body?.action!=='signin'))return json({error:'Sign-in required.'},401);
-  if(request.method==='POST'){
+  if(request.method==='POST'&&!(cloudAdmissionUsed&&url.pathname==='/api/cloud')){
    const budget=await sharedBudget(env,url.pathname==='/api/cloud'?'cloud':'provider');
    if(!budget.allowed)return json({error:budget.status===429?'Shared preview request allowance reached. Retry later.':'Shared request protection unavailable.'},budget.status,budget.retryAfter?{'Retry-After':String(budget.retryAfter)}:{});
   }
