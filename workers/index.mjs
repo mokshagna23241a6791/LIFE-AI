@@ -44,26 +44,26 @@ export function createWorker(){
   // Public capability discovery contains no user data or credentials.
   if(config&&url.pathname==='/api/cloud'&&request.method==='GET')return json({configured:true});
   // Separate opt-in for cookie sessions until browser and concurrency tests pass.
-  const cookieEnabled=Boolean(config)&&env.LIFE_COOKIE_SESSIONS_ENABLED==='true';
+  const cookieEnabled=Boolean(config)&&env.LIFE_COOKIE_SESSIONS_ENABLED==='true'; let preloadedBody;
   if(cookieEnabled&&url.pathname==='/api/cloud'&&request.method==='POST'){
    let input;
-   try{input=await readBounded(request.clone(),route.max);}catch(e){return json({error:e.message},e.status||400);}
+   try{input=await readBounded(request,route.max);preloadedBody=input;}catch(e){return json({error:e.message},e.status||400);}
    if(['sessionStart','sessionRestore','sessionEnd'].includes(input?.action)){
     const budget=await sharedBudget(env,'cloud');
-    if(!budget.allowed)return json({error:'Authentication allowance reached or unavailable.'},budget.status);
+    if(!budget.allowed)return json({error:'Authentication allowance reached or unavailable.'},budget.status,budget.retryAfter?{'Retry-After':String(budget.retryAfter)}:{});
     const service=cloudService(config),cookies=readSessionCookies(request.headers.get('cookie'));
     try{
      if(input.action==='sessionEnd'){
-      try{if(cookies.access)await service.signOut(cookies.access);else if(cookies.refresh){const renewed=await service.renewSession(cookies.refresh);await service.signOut(renewed.accessToken);}}
+      try{if(cookies.access){try{await service.signOut(cookies.access);}catch(e){if(e.status===401&&cookies.refresh){const renewed=await service.renewSession(cookies.refresh);await service.signOut(renewed.accessToken);}else throw e;}}else if(cookies.refresh){const renewed=await service.renewSession(cookies.refresh);await service.signOut(renewed.accessToken);}}
       catch{return withSessionCookies(json({error:'Local session cleared; remote revocation not confirmed.'},502),clearSessionCookies());}
       return withSessionCookies(json({signedOut:true}),clearSessionCookies());
      }
      if(input.action==='sessionRestore'&&cookies.access){
-      try{const userId=await service.verifyIdentity(cookies.access);return json({authenticated:true,userId});}catch(e){if(e.status!==401)throw e;}
+      try{const userId=await service.verifyIdentity(cookies.access);return json({authenticated:true,userId},200,{'Cache-Control':'private, no-store'});}catch(e){if(e.status!==401)throw e;}
      }
      const session=input.action==='sessionStart'?await service.startSession(input.email,input.password):await service.renewSession(cookies.refresh);
      return withSessionCookies(json({authenticated:true,userId:session.userId}),sessionCookies(session));
-    }catch(e){const status=e.status||502;return json({error:status===401?'Sign-in required.':'Session service unavailable.'},status);}
+    }catch(e){const status=e.status||502;const message=status===401?'Sign-in required.':status===400?e.message:status===429?'Authentication rate limit reached. Retry later.':'Session service unavailable.';return json({error:message},status);}
    }
   }
   let supabaseAccess=false;
@@ -83,7 +83,7 @@ export function createWorker(){
   }
   let body;
   if(request.method==='POST'){
-   try{body=await readBounded(request,route.max);}catch(e){return json({error:e.status?e.message:'Unable to read request.'},e.status||400);}
+   if(preloadedBody!==undefined){body=preloadedBody;}else{try{body=await readBounded(request,route.max);}catch(e){return json({error:e.status?e.message:'Unable to read request.'},e.status||400);}}
   }
   if(!operator&&!browserAccess&&!supabaseAccess&&(!loginCandidate||body?.action!=='signin'))return json({error:'Sign-in required.'},401);
   if(request.method==='POST'&&!(cloudAdmissionUsed&&url.pathname==='/api/cloud')){
