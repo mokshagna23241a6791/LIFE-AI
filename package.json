@@ -4,7 +4,19 @@
   "private": true,
   "type": "module",
   "description": "Local-first outcome-oriented intelligence workspace",
-  "engines": { "node": ">=22.13" },
-  "scripts": { "start": "node server.mjs", "dev": "node --watch server.mjs", "test": "node --test tests/*.test.mjs", "check": "node scripts/check.mjs", "build": "npm run check" },
-  "license": "UNLICENSED"
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node scripts/check.mjs",
+    "build": "npm run check"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "pdfjs-dist": "6.5.438",
+    "fflate": "0.8.3"
+  }
 }
