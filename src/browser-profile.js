@@ -5,7 +5,7 @@ function portableBackend() {
   let active;
   async function save(plans) {
     if(!active)throw Error('Sign in before saving.');
-    if(!Array.isArray(plans)||plans.length>100)throw Error('Invalid saved plans.');
+    plans=cleanProjects(plans);
     const {id,key,salt,previous} = active;
     const iv = bytes(12);
     const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encoder.encode(JSON.stringify(plans)));
