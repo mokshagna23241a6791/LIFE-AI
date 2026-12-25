@@ -1,5 +1,5 @@
 {
-  "name": "mokshagna-ai-preview",
+  "name": "life-ai",
   "main": "workers/index.mjs",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
