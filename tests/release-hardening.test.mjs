@@ -88,3 +88,9 @@ test('guard release is idempotent',()=>{const g=createAdmissionGuard({maxConcurr
 test('guard rate cap persists after release',()=>{const g=createAdmissionGuard({maxPerMinute:1});g.acquire().release();assert.equal(g.acquire().reason,'rate');});
 test('guard restores quota after window',()=>{let t=0;const g=createAdmissionGuard({maxPerMinute:1,clock:()=>t});g.acquire().release();t=60000;assert.equal(g.acquire().ok,true);});
 test('guard returns bounded retry interval',()=>{let t=0;const g=createAdmissionGuard({maxPerMinute:1,clock:()=>t});g.acquire().release();t=59001;assert.equal(g.acquire().retryAfter,1);});
+
+test('daily cap blocks calls across minute windows',()=>{let now=0;const g=createAdmissionGuard({maxPerMinute:10,maxPerDay:2,clock:()=>now});g.acquire().release();now=60000;g.acquire().release();now=120000;assert.equal(g.acquire().reason,'daily');now=86400000;assert.equal(g.acquire().ok,true);});
+test('cooldown blocks provider requests and recovers',()=>{let now=0;const g=createAdmissionGuard({clock:()=>now});g.cooldown(25);assert.equal(g.acquire().reason,'provider-cooldown');assert.equal(g.acquire().retryAfter,25);now=25000;assert.equal(g.acquire().ok,true);});
+test('cooldown cannot be shortened by later smaller value',()=>{let now=0;const g=createAdmissionGuard({clock:()=>now});g.cooldown(60);g.cooldown(1);assert.equal(g.acquire().retryAfter,60);});
+test('cooldown uses default for invalid value',()=>{const g=createAdmissionGuard({clock:()=>0});g.cooldown(NaN);assert.equal(g.acquire().retryAfter,60);});
+test('invalid daily limit is rejected',()=>assert.throws(()=>createAdmissionGuard({maxPerDay:0})));
