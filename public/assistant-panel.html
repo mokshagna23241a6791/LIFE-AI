@@ -14,6 +14,18 @@
 #life-chat-log .ai-response pre code{background:none;padding:0}
 #life-chat-log .ai-response .ai-label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#a9bfd6;font-weight:700;margin-bottom:10px}
 #life-chat-log .ai-response a{color:#a8d2ff;text-decoration:underline}
+
+#life-chat{isolation:isolate;overflow:hidden;background:#090914;--touch-x:50%;--touch-y:50%}
+#life-chat::before,#life-chat::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
+#life-chat::before{background:radial-gradient(ellipse at var(--touch-x) var(--touch-y),#a657ff38,transparent 48%),radial-gradient(ellipse at 8% 10%,#7653db70,transparent 42%),radial-gradient(ellipse at 95% 78%,#d4149860,transparent 45%),linear-gradient(135deg,#080910 30%,#211536 55%,#080910 80%);background-size:100% 100%,140% 140%,140% 140%,180% 180%;animation:life-nebula 18s ease-in-out infinite alternate}
+#life-chat::after{background-image:radial-gradient(circle,#ffffff80 0.6px,transparent 1px),radial-gradient(circle,#bbaaff80 0.7px,transparent 1.2px);background-size:53px 71px,89px 113px;background-position:13px 19px,37px 11px;opacity:.22;animation:life-stars 40s linear infinite}
+@keyframes life-nebula{from{background-position:0 0,0 0,100% 100%,0 50%}to{background-position:0 0,100% 100%,0 0,100% 50%}}
+@keyframes life-stars{to{background-position:66px 90px,126px 124px}}
+#life-chat-log .ai-response{font-family:Manrope,"Segoe UI",system-ui,sans-serif;background:#090914b8;border-radius:14px;padding:16px;line-height:1.8}
+#life-chat-log .ai-response h2{font-family:Unbounded,Manrope,system-ui,sans-serif;font-weight:800;font-size:17px;letter-spacing:-.035em;text-transform:uppercase}
+#life-chat-log .ai-response h3,#life-chat-log .ai-response h4{font-family:Manrope,system-ui,sans-serif;font-weight:800;letter-spacing:-.02em}
+#life-chat-log .ai-response strong{color:#f0dfff}
+@media(prefers-reduced-motion:reduce){#life-chat::before,#life-chat::after{animation:none}}
 </style>
 <button id="life-chat-launch" type="button" aria-expanded="false">Ask LIFE AI</button>
 <section id="life-chat" hidden aria-label="LIFE AI conversation">
@@ -25,6 +37,7 @@
 <script type="module">
 const panel=document.querySelector('#life-chat'),launch=document.querySelector('#life-chat-launch'),log=document.querySelector('#life-chat-log'),status=document.querySelector('#life-chat-status'),form=panel.querySelector('form'),input=form.querySelector('textarea'),send=form.querySelector('button'),clear=document.querySelector('#life-chat-clear');
 let history=[],busy=false;
+let motionFrame=0;function moveLight(e){if(motionFrame)return;const x=e.clientX,y=e.clientY;motionFrame=requestAnimationFrame(()=>{motionFrame=0;const rect=panel.getBoundingClientRect();if(!rect.width||!rect.height)return;panel.style.setProperty('--touch-x',Math.max(0,Math.min(100,(x-rect.left)/rect.width*100))+'%');panel.style.setProperty('--touch-y',Math.max(0,Math.min(100,(y-rect.top)/rect.height*100))+'%');});}panel.addEventListener('pointerdown',moveLight,{passive:true});panel.addEventListener('pointermove',moveLight,{passive:true});
 function show(open){panel.hidden=!open;launch.setAttribute('aria-expanded',String(open));if(open)input.focus();}
 launch.onclick=()=>show(panel.hidden);document.querySelector('#life-chat-close').onclick=()=>show(false);
 clear.onclick=()=>{if(busy)return;history=[];log.replaceChildren();status.textContent='New conversation';};
