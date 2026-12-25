@@ -40,6 +40,8 @@ export function createWorker(){
   if(request.method==='POST'&&request.headers.get('origin')!==url.origin)return json({error:'Origin rejected.'},403);
   if(request.method==='POST'&&!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return json({error:'JSON required.'},415);
   const config=env.LIFE_SUPABASE_ACCESS_ENABLED==='true'&&cloudConfig({...env,VERCEL_ENV:'preview'});
+  // Public capability discovery contains no user data or credentials.
+  if(config&&url.pathname==='/api/cloud'&&request.method==='GET')return json({configured:true});
   let supabaseAccess=false;
   if(config&&!operator&&!browserAccess&&request.headers.has('authorization')){
    try{await cloudService(config).verifyIdentity(bearer(request.headers.get('authorization')));supabaseAccess=true;}catch{}
