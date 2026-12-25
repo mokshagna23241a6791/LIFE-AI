@@ -28,3 +28,12 @@ test('API response avoids caching',async()=>assert.equal((await call('/api/chat'
 test('protected POST fails closed when shared quota binding absent',async()=>assert.equal((await call('/api/chat',post({messages:[]}),{...env,PREVIEW_BUDGET:undefined})).status,503));
 test('shared rate limit propagated without provider call',async()=>{const limited={idFromName:()=> 'fixture',get:()=>({fetch:async()=>Response.json({allowed:false,retryAfter:12},{status:429})})};const r=await call('/api/chat',post({messages:[]}),{...env,PREVIEW_BUDGET:limited});assert.equal(r.status,429);assert.equal(r.headers.get('retry-after'),'12');});
 test('shared quota does not count health checks',async()=>{const forbidden={idFromName:()=>{throw Error('health must not reserve');}};assert.equal((await call('/api/chat',{headers:{'x-mokshagna-preview-token':secret}},{...env,PREVIEW_BUDGET:forbidden})).status,200);});
+
+const supabaseEnv={...env,LIFE_CF_OPERATOR_PREVIEW:'false',LIFE_SUPABASE_ACCESS_ENABLED:'true',LIFE_CLOUD_ENABLED:'true',SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_synthetic_fixture'};
+test('Supabase login availability is discoverable without credentials',async()=>{const r=await call('/api/cloud',{},supabaseEnv);assert.equal(r.status,200);assert.deepEqual(await r.json(),{configured:true});});
+test('Supabase access remains disabled without explicit feature flag',async()=>{const r=await call('/api/cloud',{}, {...supabaseEnv,LIFE_SUPABASE_ACCESS_ENABLED:'false'});assert.equal((await r.json()).configured,false);});
+test('unauthenticated backup action cannot use public login route',async()=>{assert.equal((await call('/api/cloud',post({action:'load'}),supabaseEnv)).status,401);});
+test('unauthenticated AI generation remains blocked',async()=>{assert.equal((await call('/api/chat',post({messages:[]}),supabaseEnv)).status,503);});
+test('unauthenticated voice generation remains blocked',async()=>{assert.equal((await call('/api/transcribe',post({audio:'fixture'}),supabaseEnv)).status,503);});
+test('public login route rejects cross-origin requests',async()=>{assert.equal((await call('/api/cloud',post({action:'signin'},{origin:'https://other.example'}),supabaseEnv)).status,403);});
+test('public login route rejects malformed JSON',async()=>{assert.equal((await call('/api/cloud',{...post({}),body:'{'},supabaseEnv)).status,400);});
