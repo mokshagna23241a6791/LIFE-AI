@@ -33,6 +33,8 @@ jobs:
           node-version: '22'
       - run: npm ci --ignore-scripts --omit=optional --no-audit --no-fund
       - run: node scripts/portable.mjs
+      - run: npm install --no-save --package-lock=false --ignore-scripts --omit=optional --no-audit --no-fund playwright@1.66.1
+      - run: npx --no-install playwright install chromium --with-deps
       - name: Local runtime only, no credentials or deployment
         shell: bash
         run: |
@@ -41,6 +43,7 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/mokshagna-worker.log' EXIT
           node scripts/cloudflare-runtime-smoke.mjs
+          node scripts/cloudflare-browser-smoke.mjs
       - name: Shared SQLite request budget runtime
         shell: bash
         run: |
