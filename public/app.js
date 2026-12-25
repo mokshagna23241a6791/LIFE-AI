@@ -134,31 +134,19 @@ $('quick-problem').addEventListener('input', () => {
   $('quick-error').hidden = true;
   $('quick-problem').removeAttribute('aria-invalid');
 });
-$('quick-form').addEventListener('submit', e => {
-  e.preventDefault();
-  const text = readGoal($('quick-problem'), $('quick-error'));
-  if (!text) return;
-  $('problem').value = text;
-  $('domain').value = 'general';
-  resetPreview();
-  navigate('plan');
-  $('problem').focus();
+$('quick-form').addEventListener('submit', async e => {
+ e.preventDefault();const text=readGoal($('quick-problem'),$('quick-error'));if(!text)return;
+ const form=e.currentTarget,button=form.querySelector('button');if(button.disabled)return;
+ let root=$('home-ai-answer');if(!root){root=document.createElement('div');root.id='home-ai-answer';root.setAttribute('role','status');form.insertAdjacentElement('afterend',root);}
+ button.disabled=true;try{if(!window.lifeInlineAnswer)throw Error('AI unavailable');await window.lifeInlineAnswer(text,root);}catch(err){root.textContent=err.message;}finally{button.disabled=false;}
 });
 async function api(path,body){if(portable)return portable(path,body);const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});const data=await response.json();if(!response.ok)throw new Error(data.error?.message??'Request failed. Try again.');return data;}
 function renderResult(r){const root=$('result');root.replaceChildren();$('result-empty').hidden=true;root.hidden=false;const head=el('div','result-top');head.append(el('span','eyebrow muted','YOUR ACTION PLAN'),el('span','mode-pill',r.demo?'LOCAL TEMPLATE':'LIVE AI'));root.append(head,el('h2','result-objective',r.objective));const steps=el('ol','result-steps');r.steps.forEach((s,i)=>{const li=el('li');li.append(el('span','step-index',String(i+1).padStart(2,'0')),el('span','',s));steps.append(li);});root.append(steps);const metric=el('div','metric-block');metric.append(el('span','text-tag','SUCCESS METRIC'),el('p','',r.metric));root.append(metric);const limits=el('div','limitations');limits.append(el('strong','','Limitations'));const ul=el('ul');r.limitations.forEach(s=>ul.append(el('li','',s)));limits.append(ul);root.append(limits);const save=el('button','primary full');save.append(icon('plus'),document.createTextNode('Save objective'),icon('arrow-right','push-right'));save.addEventListener('click',async()=>{if(objectives.length>=100){toast('Maximum 100 saved objectives. Delete one first.');return;}if(await persist([{id:crypto.randomUUID(),objective:r.objective,domain:r.domain,steps:r.steps,metric:r.metric,limitations:r.limitations,demo:r.demo,done:[],createdAt:new Date().toISOString()},...objectives])){$('plan-form').reset();
     resetPreview();toast('Objective saved.');navigate('objectives');}});root.append(save);}
-$('plan-form').addEventListener('submit', e => {
- e.preventDefault();
- const problem=readGoal($('problem'),$('plan-error'));
- if(!problem)return;
- const panel=document.querySelector('#life-chat');
- const launch=document.querySelector('#life-chat-launch');
- if(!panel||!launch){$('plan-error').textContent='AI assistant unavailable in this build.';$('plan-error').hidden=false;return;}
- if(panel.hidden)launch.click();
- const input=panel.querySelector('textarea');
- input.value=problem;
- input.focus();
- panel.querySelector('form').requestSubmit();
+$('plan-form').addEventListener('submit', async e => {
+ e.preventDefault();const problem=readGoal($('problem'),$('plan-error'));if(!problem)return;
+ const button=$('generate');if(button.disabled)return;button.disabled=true;
+ $('result-empty').hidden=true;try{await window.lifeInlineAnswer(problem,$('result'));}catch(err){$('plan-error').textContent=err.message;$('plan-error').hidden=false;}finally{button.disabled=false;}
 });
 const rupees=paise=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:paise%100===0?0:2,maximumFractionDigits:2}).format(paise/100);
 $('budget-form').addEventListener('submit',async e=>{e.preventDefault();$('budget-error').hidden=true;const button=e.currentTarget.querySelector('button[type=submit]');button.disabled=true;try{const r=await api('/api/budget',Object.fromEntries(new FormData(e.currentTarget)));$('budget-available').textContent=rupees(r.available);$('budget-available').classList.toggle('negative',r.available<0);$('budget-message').textContent=r.available<0?'Planned spending and savings exceed income. Review your inputs.':'Remaining after expenses and planned savings.';$('expenses-label').textContent=rupees(r.expenses);$('saving-label').textContent=rupees(r.saving);const max=Math.max(r.income,r.expenses,r.saving,1);$('expenses-bar').max=max;$('expenses-bar').value=r.expenses;$('saving-bar').max=max;$('saving-bar').value=r.saving;}catch(err){$('budget-error').textContent=err.message;$('budget-error').hidden=false;}finally{button.disabled=false;}});
