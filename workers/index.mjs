@@ -36,6 +36,8 @@ export function createWorker(){
   // Live routes require an operator secret or a verified Access application token.
   const operator=env.LIFE_CF_OPERATOR_PREVIEW==='true'&&await sameSecret(request.headers.get('x-mokshagna-preview-token'),env.LIFE_CF_PREVIEW_TOKEN);
   const browserAccess=!operator&&await verifyAccessToken(request.headers.get('cf-access-jwt-assertion'),env);
+  if(url.protocol!=='https:')return json({error:'HTTPS required.'},403);
+  if(request.method==='POST'&&request.headers.get('origin')!==url.origin)return json({error:'Origin rejected.'},403);
   const config=env.LIFE_SUPABASE_ACCESS_ENABLED==='true'&&cloudConfig({...env,VERCEL_ENV:'preview'});
   let supabaseAccess=false;
   if(config&&!operator&&!browserAccess&&request.headers.has('authorization')){
@@ -46,10 +48,8 @@ export function createWorker(){
    if(request.method==='GET')return json({configured:false,hosting:'cloudflare',mode:'local-only'});
    return json({error:'Protected live preview is not enabled. Local tools remain available.'},503);
   }
-  if(url.protocol!=='https:')return json({error:'HTTPS required.'},403);
   let body;
   if(request.method==='POST'){
-   if(request.headers.get('origin')!==url.origin)return json({error:'Origin rejected.'},403);
    if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return json({error:'JSON required.'},415);
    try{body=await readBounded(request,route.max);}catch(e){return json({error:e.status?e.message:'Unable to read request.'},e.status||400);}
   }
