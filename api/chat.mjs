@@ -21,6 +21,7 @@ export default async function handler(req,res){
  return res.status(200).json({provider:'Groq',model,modelAvailable,generationVerified:typeof answer==='string'&&answer.trim().length>0});
  }
  if(req.method!=='POST')return res.status(405).json({error:'POST required'});
+ if(Number(req.headers['content-length']||0)>262144)return res.status(413).json({error:'Request too large'});
  if(req.headers.origin!=='https://'+req.headers.host)return res.status(403).json({error:'Origin rejected'});
  if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return res.status(415).json({error:'JSON required'});
  const messages=req.body?.messages;
