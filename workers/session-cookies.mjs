@@ -4,7 +4,7 @@ const patterns={access:/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/,refres
 export function readSessionCookies(header){
  const result={access:null,refresh:null};
  for(const kind of Object.keys(names)){
-  const matches=(header||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(names[kind]+'='));
+  const matches=(typeof header==='string'?header:'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(names[kind]+'='));
   if(matches.length!==1)continue;
   const value=matches[0].slice(names[kind].length+1);
   if(value.length<=3500&&patterns[kind].test(value))result[kind]=value;
@@ -16,7 +16,7 @@ function cookie(kind,value,age){
  return names[kind]+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age;
 }
 export function sessionCookies(session){
- if(!Number.isSafeInteger(session.expiresIn)||session.expiresIn<1||session.expiresIn>86400||!session.accessToken||!session.refreshToken)throw Error('Invalid session.');
+ if(!session||!Number.isSafeInteger(session.expiresIn)||session.expiresIn<1||session.expiresIn>86400||!session.accessToken||!session.refreshToken)throw Error('Invalid session.');
  return [cookie('access',session.accessToken,session.expiresIn),cookie('refresh',session.refreshToken,2592000)];
 }
 export function clearSessionCookies(){return [cookie('access','',0),cookie('refresh','',0)];}
