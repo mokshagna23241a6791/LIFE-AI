@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
-import {chromium} from 'playwright';
+import {chromium,firefox} from 'playwright';
+const engine=process.env.BROWSER_ENGINE||'chromium';if(!['chromium','firefox'].includes(engine))throw Error('Unsupported smoke-test engine.');const browserType=engine==='firefox'?firefox:chromium;
 import {zipSync,strToU8} from 'fflate';
 const base=resolve('dist'),requests=[],cloudCalls=[];let lastEncryptedRequest=null;
 let cloudSnapshot=null,cloudRevision=0;
@@ -50,10 +51,10 @@ function pdfFixture(){
  let out='%PDF-1.4\n';const offsets=[0];objects.forEach((object,i)=>{offsets.push(Buffer.byteLength(out));out+=(i+1)+' 0 obj\n'+object+'\nendobj\n';});const xref=Buffer.byteLength(out);out+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';return [...Buffer.from(out)];
 }
 try{
- browser=await chromium.launch({headless:true});
+ browser=await browserType.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'reduce'});
  await context.route('**/*',route=>route.request().url().startsWith(url+'/')?route.continue():route.abort());
- const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.setDefaultTimeout(12000);
+ const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.type()==='prompt'&&d.message().includes('Type the profile name:')?d.accept('browserprofile'):d.accept());page.setDefaultTimeout(12000);
  await page.goto(url+'/#plan');
  assert.ok(await page.locator('meta[http-equiv="Content-Security-Policy"]').count());
  await page.evaluate(()=>{const s=document.createElement('script');s.textContent='window.__unsafeInlineRan=true';document.head.append(s);});assert.equal(await page.evaluate(()=>window.__unsafeInlineRan),undefined);pass('portable CSP rejects unapproved inline script');await page.locator('#generate').waitFor();assert.equal(await page.locator('#generate-label').textContent(),'Create local plan');pass('portable planner initializes');
@@ -69,7 +70,7 @@ try{
  await page.locator('#account').click();await page.locator('#switch').click();await page.fill('#username','browserprofile');await page.fill('#password','testpassword1!');await page.locator('#submit-auth').click();
  await page.waitForFunction(()=>document.querySelector('#identity').textContent==='browserprofile');assert.equal(await page.locator('#objective-list').getByText(/Browser guest objective/).count(),0);assert.equal(await page.locator('#life-chat textarea').inputValue(),'');pass('profile switch isolates guest objectives and clears chat draft');
  await page.locator('.navigation button[data-page="plan"]').first().click();await page.fill('#problem','Private profile objective');await page.click('#generate');await page.getByRole('button',{name:'Save objective'}).click();await page.locator('#objective-list').getByText(/Private profile objective/).waitFor();
- const stored=await page.evaluate(()=>localStorage.getItem('life-portable-v1:browserprofile'));assert.ok(stored&&!stored.includes('Private profile objective'));pass('device profile is saved as ciphertext');
+ const stored=await page.evaluate(()=>localStorage.getItem('life-portable-v1:browserprofile'));assert.ok(stored&&!stored.includes('Private profile objective'));assert.equal(JSON.parse(stored).version,2);assert.equal(typeof JSON.parse(stored).data,'string');pass('device profile is saved as compact ciphertext');
  await page.locator('#account').click();await page.waitForFunction(()=>document.querySelector('#identity').textContent==='Guest');assert.equal(await page.locator('#objective-list').getByText(/Private profile objective/).count(),0);await page.locator('#objective-list').getByText(/Browser guest objective/).waitFor();pass('sign out restores guest scope');
  await page.locator('#account').click();await page.fill('#username','browserprofile');await page.fill('#password','testpassword1!');await page.locator('#submit-auth').click();await page.locator('#objective-list').getByText(/Private profile objective/).waitFor();pass('encrypted profile reopens successfully');
  await page.locator('.navigation button[data-page="tools"]').click();const lab=page.locator('#decision-lab');await lab.waitFor();
@@ -148,5 +149,11 @@ try{
  await mission.getByRole('button',{name:'Analyze mission with AI'}).click();await mission.getByText('Synthetic diagnosis; cause requires verification.').waitFor();await mission.getByText('Measure first',{exact:true}).waitFor();assert.equal(requests.length,beforeMission+1);pass('mission AI response validates and shows alternative tests');
  await mission.getByRole('button',{name:'Review and save this plan'}).click();await page.locator('#result').getByText('Fixture AI mission outcome',{exact:true}).waitFor();pass('mission proposal transfers to existing planner without automatic save');
  await page.setViewportSize({width:390,height:844});await page.locator('#menu').click();await page.locator('.navigation button[data-page="tools"]').click();await page.locator('#decision-lab').getByRole('button',{name:'Compare alternatives'}).waitFor();pass('mobile navigation reaches decision lab');
- assert.deepEqual(errors,[]);pass('no uncaught browser errors during smoke checks');console.log('BROWSER CHECKS PASSED:',checks);
+ await page.setViewportSize({width:1280,height:800});await page.locator('.navigation button[data-page="home"]').click();
+ await page.locator('#quick-problem').fill('First line\nSecond line');assert.equal(await page.locator('#quick-problem').inputValue(),'First line\nSecond line');pass('homepage input preserves multiline prompt content');
+ await page.locator('.nav[data-page="settings"]').click();await page.getByRole('button',{name:'Delete current device profile'}).click();
+ await page.waitForFunction(()=>document.querySelector('#identity')?.textContent==='Guest');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('life-portable-v1:browserprofile')),null);
+ await page.locator('.navigation button[data-page="objectives"]').click();await page.locator('#objective-list').getByText(/Browser guest objective/).waitFor();assert.equal(await page.locator('#objective-list').getByText(/Private profile objective/).count(),0);pass('confirmed device deletion removes only its profile and preserves guest projects');
+ assert.deepEqual(errors,[]);pass('no uncaught browser errors during smoke checks');console.log('BROWSER CHECKS PASSED:',checks,'ENGINE:',engine);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
