@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {encryptBackup,decryptBackup,cleanEncryptedEnvelope} from '../src/encrypted-backup.mjs';
+import {snapshotPayload,cloudService} from '../src/cloud-snapshot.mjs';
+const plans=[{id:'p1',objective:'private fixture objective',domain:'general',metric:'one measured result',demo:true,steps:['test'],done:[]}];
+const password='fixture-only-passphrase';
+const envelope=await encryptBackup(plans,password);
+const uid='11111111-1111-4111-8111-111111111111',revision='22222222-2222-4222-8222-222222222222';
+test('cloud envelope validation preserves encrypted bytes',()=>assert.deepEqual(cleanEncryptedEnvelope(envelope),envelope));
+test('cloud payload accepts valid ciphertext without passphrase',()=>assert.deepEqual(snapshotPayload(envelope),envelope));
+test('cloud envelope removes unknown metadata',()=>assert.equal(Object.hasOwn(cleanEncryptedEnvelope({...envelope,passphrase:password}),'passphrase'),false));
+test('cloud payload does not expose plaintext objective',()=>assert.ok(!JSON.stringify(snapshotPayload(envelope)).includes('private fixture objective')));
+for(const [k,v] of [['format','bad'],['kdf','bad'],['iterations',1],['cipher','none'],['salt','AAAA'],['iv','AAAA'],['data','AAAA'],['data','A'.repeat(1700000)],['data','bad!']])test('reject malformed cloud ciphertext '+k+' '+String(v).slice(0,10),()=>assert.throws(()=>snapshotPayload({...envelope,[k]:v}),{status:400}));
+test('load encrypted snapshot returns no plaintext plans',async()=>{const calls=[];const svc=cloudService({url:'https://fixture.supabase.co',key:'fixture'},{request:async(url,opts)=>{calls.push({url,opts});return new Response(JSON.stringify(calls.length===1?{id:uid,email_confirmed_at:'2026-12-25'}:[{revision,payload:envelope,updated_at:'2026-12-25T00:00:00Z'}]),{status:200});}});const data=await svc.load('fixture.jwt.token');assert.deepEqual(data.encrypted,envelope);assert.equal(Object.hasOwn(data,'plans'),false);assert.equal(calls.length,2);});
+test('save encrypted snapshot uses owner and revision filter',async()=>{const calls=[];const next='33333333-3333-4333-8333-333333333333';const svc=cloudService({url:'https://fixture.supabase.co',key:'fixture'},{newRevision:()=>next,request:async(url,opts)=>{calls.push({url,opts});return new Response(JSON.stringify(calls.length===1?{id:uid,email_confirmed_at:'2026-12-25'}:[{revision:next,payload:envelope,updated_at:'2026-12-25T00:00:00Z'}]),{status:200});}});const result=await svc.save('fixture.jwt.token',revision,envelope);assert.equal(result.revision,next);assert.equal(calls[1].opts.method,'PATCH');assert.ok(calls[1].url.includes(uid));assert.ok(calls[1].url.includes(revision));assert.deepEqual(JSON.parse(calls[1].opts.body).payload,envelope);assert.ok(!calls[1].opts.body.includes(password));});
+test('cloud ciphertext decrypts only locally using passphrase',async()=>{const data=await decryptBackup(snapshotPayload(envelope),password);assert.equal(data[0].objective,plans[0].objective);});
+test('cloud ciphertext wrong passphrase fails',async()=>await assert.rejects(decryptBackup(envelope,'incorrect-fixture-password'),/Incorrect passphrase/));
