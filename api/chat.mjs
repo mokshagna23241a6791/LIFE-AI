@@ -1,7 +1,7 @@
 import {encyclopediaSources,responseMetadata} from '../src/research-evidence.mjs';
 import {createAdmissionGuard,validateChatEnvelope} from '../src/request-guard.mjs';
-const admission=createAdmissionGuard({maxConcurrent:2,maxPerMinute:5,maxPerDay:60});
-export default async function handler(req,res){
+export function createChatHandler({admission=createAdmissionGuard({maxConcurrent:2,maxPerMinute:5,maxPerDay:60})}={}){
+return async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  res.setHeader('X-Content-Type-Options','nosniff');
  res.setHeader('Referrer-Policy','no-referrer');
@@ -28,3 +28,5 @@ export default async function handler(req,res){
  const d=await r.json();try{return res.status(200).json(responseMetadata(d,sources));}catch{return res.status(502).json({error:'No AI answer returned'});}
  }catch{return res.status(502).json({error:'AI service unavailable'});}finally{if(lease?.ok)lease.release();}
 }
+}
+export default createChatHandler();
