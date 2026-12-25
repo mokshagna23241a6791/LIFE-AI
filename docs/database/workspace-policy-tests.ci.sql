@@ -63,6 +63,12 @@ do $$ begin
  begin update public.mokshagna_workspace_snapshots set payload=(select jsonb_agg(i) from generate_series(1,101) i);raise exception 'oversized count accepted';exception when check_violation then null;end;
  begin update public.mokshagna_workspace_snapshots set payload=jsonb_build_array(repeat('x',1500001));raise exception 'oversized payload accepted';exception when check_violation then null;end;
  raise notice 'RLS PASS: snapshot constraints enforced';
+ update public.mokshagna_workspace_snapshots set payload=jsonb_build_object('format','mokshagna-encrypted-backup-v1','kdf','PBKDF2-SHA256','iterations',600000,'cipher','AES-256-GCM','salt',repeat('A',22)||'==','iv',repeat('A',16),'data',repeat('A',22)||'==');
+ if (select payload->>'format' from public.mokshagna_workspace_snapshots)<>'mokshagna-encrypted-backup-v1' then raise exception 'encrypted payload not retained';end if;
+ begin update public.mokshagna_workspace_snapshots set payload=payload||'{"unexpected":"plaintext"}'::jsonb;raise exception 'extra fields accepted';exception when check_violation then null;end;
+ begin update public.mokshagna_workspace_snapshots set payload=payload-'iv';raise exception 'missing envelope field accepted';exception when check_violation then null;end;
+ begin update public.mokshagna_workspace_snapshots set payload=jsonb_set(payload,'{iterations}','1');raise exception 'wrong KDF parameters accepted';exception when check_violation then null;end;
+ raise notice 'RLS PASS: encrypted payload shape and bounds enforced';
 end $$;
 do $$ declare n integer;begin
  delete from public.mokshagna_workspace_snapshots;get diagnostics n=row_count;if n<>1 then raise exception 'owner delete failed';end if;
