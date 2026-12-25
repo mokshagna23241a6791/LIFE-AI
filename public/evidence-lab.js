@@ -1,0 +1,18 @@
+import {retrieveEvidence,evidencePrompt} from '/src/evidence-engine.mjs';
+function mountEvidenceLab(){
+ const root=document.getElementById('page-tools');if(!root)return;
+ const make=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
+ const box=make('article');box.id='evidence-lab';box.className='panel planner-panel';
+ box.append(make('h2','Document evidence lab'),make('p','Find relevant passages on this device first. Only selected excerpts are sent to AI, with your permission. Search is lexical, not a guarantee of completeness.'));
+ const file=make('input');file.type='file';file.accept='.txt,.md,.csv,.json,.pdf,.docx,.xlsx';file.setAttribute('aria-label','Choose evidence document');
+ const text=make('textarea');text.rows=6;text.setAttribute('aria-label','Document evidence text');text.placeholder='Paste text or choose a document in the hosted edition.';
+ const question=make('textarea');question.rows=2;question.maxLength=2000;question.setAttribute('aria-label','Evidence question');question.placeholder='What would you like to find in the document?';
+ const search=make('button','Find evidence');search.type='button';search.className='primary';const status=make('p');status.setAttribute('role','status');const results=make('div');let generation=0,selected=[],lastQuestion='';
+ function clear(){generation++;selected=[];lastQuestion='';results.replaceChildren();status.textContent='';}
+ text.oninput=clear;question.oninput=clear;
+ file.onchange=async()=>{const f=file.files?.[0];file.value='';if(!f)return;clear();const g=generation;status.textContent='Reading locally…';try{const reader=await import('/document-reader.mjs');const value=await reader.extractDocument(f);if(g!==generation)return;text.value=value;status.textContent='Document text extracted locally. Review the text before searching.';}catch(e){if(g===generation)status.textContent=e.message;}};
+ search.onclick=()=>{clear();try{const found=retrieveEvidence(text.value,question.value);lastQuestion=question.value;status.textContent=found.matches.length?'Showing '+found.matches.length+' of '+found.matched+' matching sections ('+found.total+' total sections).':'No matching evidence found. Try different terms or inspect the full document.';for(const item of found.matches){const card=make('div');card.className='evidence-excerpt';const label=make('label');const input=make('input');input.type='checkbox';input.checked=true;label.append(input,document.createTextNode(' '+item.id+(item.page?' · Page '+item.page:' · characters '+(item.start+1)+'–'+item.end)));const pre=make('pre',item.text);selected.push({item,input});card.append(label,pre);results.append(card);}if(!selected.length)return;const ask=make('button','Ask AI using selected evidence');ask.type='button';ask.className='secondary';const answer=make('div');ask.onclick=async()=>{const items=selected.filter(x=>x.input.checked).map(x=>x.item);if(!items.length){status.textContent='Select at least one excerpt.';return;}if(!window.lifeInlineAnswer){status.textContent='Live AI is unavailable in this edition.';return;}if(!confirm('Share your question and '+items.length+' selected excerpts with the AI provider?'))return;ask.disabled=true;try{await window.lifeInlineAnswer(evidencePrompt(lastQuestion,items),answer);}finally{ask.disabled=false;}};results.append(ask,answer);}catch(e){status.textContent=e.message;}};
+ box.append(file,text,question,search,status,results);root.append(box);
+ window.addEventListener('life-workspace-change',()=>{clear();text.value='';question.value='';file.value='';});
+}
+mountEvidenceLab();
