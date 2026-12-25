@@ -31,6 +31,8 @@ const server=createServer(async(req,res)=>{
    if(req.method==='GET')return res.end(JSON.stringify({configured:true,provider:'test double'}));
    let body='';for await(const part of req)body+=part;
    requests.push(JSON.parse(body));
+   if(requests.at(-1).messages?.at(-1)?.text==='fixture research response')return res.end(JSON.stringify({answer:'Synthetic claim [W9]',sources:[{id:'W1',title:'Fixture source',url:'https://en.wikipedia.org/wiki/Fixture'},{id:'W2',title:'Unsafe fixture',url:'https://example.test/unsafe'}],referenceWarning:'unknown-reference',partial:false}));
+   if(requests.at(-1).messages?.at(-1)?.text==='fixture incomplete response')return res.end(JSON.stringify({answer:'Synthetic partial answer',partial:true,sources:[]}));
    if(requests.at(-1).messages?.at(-1)?.text?.includes('Brief JSON: '))return res.end(JSON.stringify({answer:JSON.stringify({diagnosis:'Synthetic diagnosis; cause requires verification.',assumptions:['Sample data only'],questions:['Confirm the baseline.'],alternatives:[{name:'Measure first',benefit:'Evidence',drawback:'Takes time',test:'Record measurements'},{name:'Compare process',benefit:'Identifies differences',drawback:'Limited sample',test:'Compare two samples'}],plan:{objective:'Fixture AI mission outcome',steps:['Measure baseline','Run reversible test','Review result'],metric:'Measured improvement',limitations:['Synthetic proposal only']}})}));
    return res.end(JSON.stringify({answer:'Synthetic answer for browser verification.'}));
   }
@@ -93,6 +95,10 @@ try{
  assert.match(extracted['sample.xlsx'],/Browser Excel sample/);assert.match(extracted['sample.xlsx'],/42/);pass('XLSX cell extraction in Chromium');
  await page.locator('#life-chat-launch').click();await page.locator('#life-file-input').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('Local attachment fixture')});await page.waitForFunction(()=>document.querySelector('#life-chat textarea').value.includes('Local attachment fixture'));assert.equal(requests.length,0);pass('attachment stays local until explicit send');
  await page.locator('#life-chat form button[type=submit]').click();await page.locator('#life-chat-log').getByText('Synthetic answer for browser verification.').waitFor();assert.equal(requests.length,1);assert.match(requests[0].messages.at(-1).text,/Local attachment fixture/);pass('editable attachment sent only on user submit');
+ await page.locator('#life-chat textarea').fill('fixture research response');await page.locator('#life-chat form button[type=submit]').click();await page.locator('#life-chat-log').getByText('Reference warning: the answer names sources outside the retrieved list.').waitFor();
+ assert.equal(await page.locator('#life-chat-log').getByRole('link',{name:'[W1] Fixture source'}).getAttribute('href'),'https://en.wikipedia.org/wiki/Fixture');assert.equal(await page.locator('#life-chat-log').getByRole('link',{name:/Unsafe fixture/}).count(),0);pass('research response shows validated sources and citation mismatch warning');
+ await page.locator('#life-chat textarea').fill('fixture incomplete response');await page.locator('#life-chat form button[type=submit]').click();await page.locator('#life-chat-log').getByText(/Incomplete answer: the model reached its output limit/).waitFor();pass('incomplete AI response is explicitly identified');
+
  await page.locator('#life-chat-close').click();
  await page.locator('.nav[data-page="settings"]').click();
  const cloud=page.locator('#cloud-backup');
