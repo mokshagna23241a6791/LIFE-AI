@@ -10,7 +10,12 @@ export default async function handler(req,res){
  if(req.method==='GET'){
  const r=await fetch('https://api.groq.com/openai/v1/models',{headers,signal:AbortSignal.timeout(10000)});
  if(!r.ok)return res.status(502).json({providerStatus:r.status});
- const d=await r.json();return res.status(200).json({provider:'Groq',model,modelAvailable:d.data?.some(m=>m.id===model)===true});
+ const d=await r.json();const modelAvailable=d.data?.some(m=>m.id===model)===true;
+ if(!modelAvailable)return res.status(503).json({provider:'Groq',model,modelAvailable});
+ const test=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers,signal:AbortSignal.timeout(20000),body:JSON.stringify({model,messages:[{role:'user',content:'Reply with the single word READY.'}],max_completion_tokens:256})});
+ if(!test.ok)return res.status(502).json({provider:'Groq',model,modelAvailable,generationStatus:test.status});
+ const result=await test.json();const answer=result.choices?.[0]?.message?.content;
+ return res.status(200).json({provider:'Groq',model,modelAvailable,generationVerified:typeof answer==='string'&&answer.trim().length>0});
  }
  if(req.method!=='POST')return res.status(405).json({error:'POST required'});
  if(req.headers.origin!=='https://'+req.headers.host)return res.status(403).json({error:'Origin rejected'});
