@@ -15,6 +15,7 @@ const html=read('public/index.html')
   .replace('Welcome back','Device sign-in')
   .replace('Local demo · No external actions','On this device · No login required');
 mkdirSync('dist',{recursive:true});
+cpSync('workers/static-headers','dist/_headers');
 cpSync('public/media','dist/media',{recursive:true});
 mkdirSync('dist/vendor',{recursive:true});
 cpSync('public/document-reader.mjs','dist/document-reader.mjs');
