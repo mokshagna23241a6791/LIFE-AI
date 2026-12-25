@@ -13,6 +13,13 @@ const html=read('public/index.html')
   .replace('Local demo · No external actions','On this device · No login required');
 mkdirSync('dist',{recursive:true});
 cpSync('public/media','dist/media',{recursive:true});
+mkdirSync('dist/vendor',{recursive:true});
+cpSync('public/document-reader.mjs','dist/document-reader.mjs');
+for(const file of ['pdf.mjs','pdf.worker.mjs'])cpSync('node_modules/pdfjs-dist/build/'+file,'dist/vendor/'+file);
+for(const folder of ['cmaps','standard_fonts','wasm'])cpSync('node_modules/pdfjs-dist/'+folder,'dist/vendor/'+folder,{recursive:true});
+cpSync('node_modules/pdfjs-dist/LICENSE','dist/vendor/PDFJS-LICENSE.txt');
+cpSync('node_modules/fflate/esm/browser.js','dist/vendor/fflate.mjs');
+cpSync('node_modules/fflate/LICENSE','dist/vendor/FFLATE-LICENSE.txt');
 writeFileSync('dist/index.html',html.replace('</body>',()=>'<script>'+read('src/document-chunks.mjs').replace('export function chunkDocument','function chunkDocument')+'\nwindow.lifeChunkDocument=chunkDocument;</script>'+read('public/assistant-panel.html')+'</body>'));
 
 // Validate every emitted inline script, including combined portable modules.
