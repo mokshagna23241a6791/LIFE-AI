@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,cpSync} from 'node:fs';
 const read=file=>readFileSync(file,'utf8');
 const data=(file,type)=>'data:'+type+';base64,'+readFileSync('public/'+file).toString('base64');
 const css=read('public/styles.css').replace(/url\(\/(media\/[^)]+\.woff2)\)/g,(_,file)=>'url('+data(file,'font/woff2')+')');
@@ -11,4 +11,5 @@ const html=read('public/index.html')
   .replace('Welcome back','Device sign-in')
   .replace('Local demo · No external actions','On this device · No login required');
 mkdirSync('dist',{recursive:true});
-writeFileSync('dist/index.html',html);
+cpSync('public/media','dist/media',{recursive:true});
+writeFileSync('dist/index.html',html.replace('</body>',()=>read('public/assistant-panel.html')+'</body>'));
