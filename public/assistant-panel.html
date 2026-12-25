@@ -40,6 +40,8 @@
 #life-chat-log .ai-response h2,.life-inline-answer h2{font-size:26px}
 #life-chat-log .ai-response h3,.life-inline-answer h3{font-size:22px}
 #life-chat-log .ai-response h4,.life-inline-answer h4{font-size:20px}
+#life-cosmos{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:10000;mix-blend-mode:screen;opacity:.58}
+@media(prefers-reduced-motion:reduce){#life-cosmos{display:none}}
 </style>
 <button id="life-chat-launch" type="button" aria-expanded="false">Ask LIFE AI</button>
 <section id="life-chat" hidden aria-label="LIFE AI conversation">
@@ -51,6 +53,13 @@
 <script type="module">
 const panel=document.querySelector('#life-chat'),launch=document.querySelector('#life-chat-launch'),log=document.querySelector('#life-chat-log'),status=document.querySelector('#life-chat-status'),form=panel.querySelector('form'),input=form.querySelector('textarea'),send=form.querySelector('button'),clear=document.querySelector('#life-chat-clear');
 let history=[],busy=false;
+const cosmos=document.createElement('canvas');cosmos.id='life-cosmos';cosmos.setAttribute('aria-hidden','true');document.body.append(cosmos);
+const ctx=cosmos.getContext('2d'),motion=matchMedia('(prefers-reduced-motion: reduce)');let W=0,H=0,dpr=1,frame=0,ripples=[],last=0;
+function resizeCosmos(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,1.5);cosmos.width=Math.round(W*dpr);cosmos.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
+function paintCosmos(t){frame=0;ctx.clearRect(0,0,W,H);if(motion.matches||document.hidden){ripples=[];return;}ripples=ripples.filter(r=>t-r.t<1500);for(const r of ripples){const p=Math.max(0,(t-r.t)/1500),rad=12+p*Math.min(340,Math.max(W,H)*.48),a=(1-p)*(1-p);const g=ctx.createRadialGradient(r.x,r.y,0,r.x,r.y,rad);g.addColorStop(0,'rgba(125,70,255,0)');g.addColorStop(.65,'rgba(112,70,255,'+a*.12+')');g.addColorStop(.85,'rgba(200,65,255,'+a*.26+')');g.addColorStop(1,'rgba(40,150,255,0)');ctx.fillStyle=g;ctx.fillRect(r.x-rad,r.y-rad,rad*2,rad*2);for(let j=0;j<3;j++){ctx.beginPath();ctx.arc(r.x,r.y,rad*(.55+j*.2),0,Math.PI*2);ctx.strokeStyle='rgba('+[ '157,100,255','60,185,255','255,90,200'][j]+','+a*.45+')';ctx.lineWidth=1.4;ctx.stroke();}for(let i=0;i<24;i++){const ang=i*Math.PI/12+p*.8,dist=rad*(.7+.25*Math.sin(i*7));ctx.beginPath();ctx.arc(r.x+Math.cos(ang)*dist,r.y+Math.sin(ang)*dist,1.2+a,0,Math.PI*2);ctx.fillStyle='rgba(220,205,255,'+a*.8+')';ctx.fill();}}if(ripples.length)frame=requestAnimationFrame(paintCosmos);}
+function burst(e){if(!ctx||motion.matches)return;const now=performance.now();if(e.type==='pointermove'&&(!e.buttons||now-last<100))return;last=now;ripples.push({x:e.clientX,y:e.clientY,t:now});if(ripples.length>8)ripples.shift();if(!frame)frame=requestAnimationFrame(paintCosmos);}
+if(ctx){resizeCosmos();addEventListener('resize',resizeCosmos,{passive:true});document.addEventListener('pointerdown',burst,{passive:true,capture:true});document.addEventListener('pointermove',burst,{passive:true,capture:true});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(frame);frame=0;ripples=[];ctx.clearRect(0,0,W,H);}});}
+
 let motionFrame=0;function moveLight(e){if(motionFrame)return;const x=e.clientX,y=e.clientY;motionFrame=requestAnimationFrame(()=>{motionFrame=0;const rect=panel.getBoundingClientRect();if(!rect.width||!rect.height)return;panel.style.setProperty('--touch-x',Math.max(0,Math.min(100,(x-rect.left)/rect.width*100))+'%');panel.style.setProperty('--touch-y',Math.max(0,Math.min(100,(y-rect.top)/rect.height*100))+'%');});}panel.addEventListener('pointerdown',moveLight,{passive:true});panel.addEventListener('pointermove',moveLight,{passive:true});
 function show(open){panel.hidden=!open;launch.setAttribute('aria-expanded',String(open));if(open)input.focus();}
 launch.onclick=()=>show(panel.hidden);document.querySelector('#life-chat-close').onclick=()=>show(false);
