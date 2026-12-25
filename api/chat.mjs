@@ -1,0 +1,20 @@
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','no-store');
+ if(req.method!=='POST') return res.status(405).json({error:'POST required'});
+ // Preview only until persistent authentication and quotas are implemented.
+ if(process.env.VERCEL_ENV!=='preview') return res.status(503).json({error:'AI preview only'});
+ const key=process.env.GEMINI_API_KEY, model=process.env.GEMINI_MODEL;
+ if(!key||!model||!/^gemini-[a-z0-9.-]+$/.test(model)) return res.status(503).json({error:'Gemini configuration missing'});
+ const origin=req.headers.origin;
+ if(!origin||origin!=='https://'+req.headers.host) return res.status(403).json({error:'Origin rejected'});
+ const messages=req.body?.messages;
+ if(!Array.isArray(messages)||messages.length<1||messages.length>12||messages.some(m=>!m||!['user','assistant'].includes(m.role)||typeof m.text!=='string'||!m.text.trim()||m.text.length>4000)||messages.at(-1).role!=='user') return res.status(400).json({error:'Invalid conversation'});
+ try{
+ const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(25000),body:JSON.stringify({systemInstruction:{parts:[{text:'You are LIFE AI, a general assistant and personal planning helper. Answer the actual question. Explain clearly. Do not claim to have browsed, accessed personal records or executed actions. Be transparent about uncertainty.'}]},contents:messages.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.text}]})),generationConfig:{maxOutputTokens:2048}})});
+ if(!response.ok)return res.status(response.status===429?429:502).json({error:response.status===429?'AI quota reached':'AI provider request failed'});
+ const data=await response.json();
+ const answer=data.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('').trim();
+ if(!answer)return res.status(502).json({error:'No AI answer returned'});
+ return res.status(200).json({answer});
+ }catch{return res.status(502).json({error:'AI service unavailable'});}
+}
