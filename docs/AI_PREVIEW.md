@@ -10,3 +10,5 @@ Rebuild after correcting GEMINI_API_KEY value in preview.
 Isolated preview uses general environment configuration, with no branch-specific key override.
 
 Reload dedicated LIFE_AI_GOOGLE_KEY after user configuration.
+
+Groq preview credential configured; rebuild for live validation.
