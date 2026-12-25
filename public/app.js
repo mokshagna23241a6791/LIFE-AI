@@ -76,7 +76,7 @@ $('credentials').onsubmit=async e=>{
     channel.postMessage('login');
     location.reload();
   }catch(err){$('auth-error').textContent=err.message}
-  finally{authBusy=false;$('submit-auth').disabled=false}
+  finally{authBusy=false;$('password').value='';$('submit-auth').disabled=false}
 };
 let saving=false;
 async function persist(next){
@@ -121,6 +121,7 @@ $('backup-file').onchange=async()=>{const f=$('backup-file').files?.[0];$('backu
 let revision = 0;
 function resetPreview() {
   revision++;
+  $('result').replaceChildren();
   $('result').hidden = true;
   $('result-empty').hidden = false;
   $('plan-error').hidden = true;
@@ -153,9 +154,12 @@ $('quick-problem').addEventListener('input', () => {
 });
 $('quick-form').addEventListener('submit', async e => {
  e.preventDefault();const text=readGoal($('quick-problem'),$('quick-error'));if(!text)return;
+ if(!window.lifeInlineAnswer){$('quick-error').textContent='Live AI unavailable. Use the local planner.';$('quick-error').hidden=false;return;}
+ if(!confirm('Send this message to the configured AI provider? Remove private information before continuing.'))return;
+ const requestRevision=revision;
  const form=e.currentTarget,button=form.querySelector('button[type=submit]');if(button.disabled)return;
  let root=$('home-ai-answer');if(!root){root=document.createElement('div');root.id='home-ai-answer';root.setAttribute('role','status');form.insertAdjacentElement('afterend',root);}
- button.disabled=true;$('quick-problem').value='';const turn=document.createElement('section');const prompt=document.createElement('p');prompt.textContent=text;const edit=document.createElement('button');edit.type='button';edit.textContent='Edit prompt';const answer=document.createElement('div');turn.append(prompt,edit,answer);root.append(turn);let current=text;edit.onclick=async()=>{if(button.disabled)return;const revised=window.prompt('Edit your prompt',current);if(!revised?.trim())return;button.disabled=true;try{current=revised.trim();prompt.textContent=current;await window.lifeInlineAnswer(current,answer);}finally{button.disabled=false;}};try{if(!window.lifeInlineAnswer)throw Error('AI unavailable');await window.lifeInlineAnswer(text,answer);}catch(err){answer.textContent=err.message;if(!$('quick-problem').value)$('quick-problem').value=text;}finally{button.disabled=false;}
+ button.disabled=true;$('quick-problem').value='';const turn=document.createElement('section');const prompt=document.createElement('p');prompt.textContent=text;const edit=document.createElement('button');edit.type='button';edit.textContent='Edit prompt';const answer=document.createElement('div');turn.append(prompt,edit,answer);root.append(turn);while(root.children.length>20)root.firstElementChild.remove();let current=text;edit.onclick=async()=>{if(button.disabled)return;const revised=window.prompt('Edit your prompt',current);if(!revised?.trim()||!confirm('Send the revised message to the AI provider?'))return;button.disabled=true;try{current=revised.trim();prompt.textContent=current;await window.lifeInlineAnswer(current,answer);}finally{button.disabled=false;}};try{if(!window.lifeInlineAnswer)throw Error('AI unavailable');await window.lifeInlineAnswer(text,answer);}catch(err){answer.textContent=err.message;if(requestRevision===revision&&!$('quick-problem').value)$('quick-problem').value=text;}finally{button.disabled=false;}
 });
 async function api(path,body){if(portable)return portable(path,body);const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});const data=await response.json();if(!response.ok)throw new Error(data.error?.message??'Request failed. Try again.');return data;}
 function renderResult(r){const root=$('result');root.replaceChildren();$('result-empty').hidden=true;root.hidden=false;const head=el('div','result-top');head.append(el('span','eyebrow muted','YOUR ACTION PLAN'),el('span','mode-pill',r.demo?'LOCAL TEMPLATE':'LIVE AI'));root.append(head,el('h2','result-objective',r.objective));const steps=el('ol','result-steps');r.steps.forEach((s,i)=>{const li=el('li');li.append(el('span','step-index',String(i+1).padStart(2,'0')),el('span','',s));steps.append(li);});root.append(steps);const metric=el('div','metric-block');metric.append(el('span','text-tag','SUCCESS METRIC'),el('p','',r.metric));root.append(metric);const limits=el('div','limitations');limits.append(el('strong','','Limitations'));const ul=el('ul');r.limitations.forEach(s=>ul.append(el('li','',s)));limits.append(ul);root.append(limits);const save=el('button','primary full');save.append(icon('plus'),document.createTextNode('Save objective'),icon('arrow-right','push-right'));save.addEventListener('click',async()=>{if(objectives.length>=100){toast('Maximum 100 saved objectives. Delete one first.');return;}if(await persist([{id:crypto.randomUUID(),objective:r.objective,domain:r.domain,steps:r.steps,metric:r.metric,limitations:r.limitations,demo:r.demo,done:[],createdAt:new Date().toISOString()},...objectives])){$('plan-form').reset();
@@ -186,6 +190,9 @@ async function status(){
   finally{updateLabel();}
 }
 buildDomains();paintIcons();updateTheme();renderCounts();renderObjectives();$('date-label').textContent=new Intl.DateTimeFormat('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());navigate(location.hash.slice(1)||'home',undefined,false);updateLabel();status();
+
+window.addEventListener('life-workspace-change',()=>{$('home-ai-answer')?.remove();$('quick-problem').value='';$('problem').value='';$('objective-search').value='';resetPreview();});
+if(portable){const p=el('article','panel privacy-panel');p.append(el('h2','','Device profile controls'),el('p','','Delete only the currently signed-in device profile. Cloud backups and guest projects are separate. Export a backup first.'));const del=el('button','danger','Delete current device profile');del.type='button';del.onclick=async()=>{if(!account.name){toast('Sign into the device profile first.');return;}if(saving||authBusy)return;const typed=window.prompt('Permanently delete this device profile and its local projects? Type the profile name: '+account.name,'');if(typed!==account.name)return;authBusy=true;try{await api('/api/account/delete-device-profile',{});window.dispatchEvent(new Event('life-workspace-change'));location.reload();}catch(e){toast(e.message);}finally{authBusy=false;}};p.append(del);$('page-settings').querySelector('.settings-stack')?.append(p);}
 
 /* Optional cloud snapshot workspace: explicit backup/restore only, no background uploads. */
 async function mountCloudBackup(){
