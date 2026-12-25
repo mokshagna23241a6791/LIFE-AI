@@ -41,13 +41,14 @@ function officeText(files,ext){
  if(ext==='.docx'){
   if(!files['word/document.xml'])throw Error('Word document body missing.');
   const doc=xml(files['word/document.xml']);
-  const paragraphs=nodes(doc,'p').map(p=>nodes(p,'t').map(t=>t.textContent??'').join('')).filter(Boolean);
+  const paragraphs=nodes(doc,'p').map(p=>nodes(p,'t').map(t=>t.textContent??'').join('')).filter(v=>v.trim());
+  if(!paragraphs.length)throw Error('No readable Word body text found. Images and scanned content are not supported.');
   return 'Word document body (paragraph text only; images, headers, footnotes and layout not extracted):\n'+paragraphs.join('\n');
  }
  const shared=files['xl/sharedStrings.xml']?nodes(xml(files['xl/sharedStrings.xml']),'si').map(n=>nodeText(n,'t')):[];
  const names=Object.keys(files).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/\d+/)[0])-Number(b.match(/\d+/)[0]));
  if(!names.length)throw Error('No supported worksheets found.');
- let out='Spreadsheet cells (worksheet XML order; formulas are not recalculated, displayed formats may differ):\n',cells=0;
+ let out='Spreadsheet cells (worksheet XML order; formulas are not recalculated, displayed formats may differ):\n',cells=0,values=0;
  for(const name of names){
   out+='\n['+name+']\n';
   const doc=xml(files[name]);
@@ -58,10 +59,11 @@ function officeText(files,ext){
    if(type==='s'){const idx=Number(raw);if(!/^\d+$/.test(raw)||!Number.isSafeInteger(idx)||idx>=shared.length)throw Error('Invalid spreadsheet shared string.');value=shared[idx];}
    else if(type==='inlineStr')value=nodeText(c,'t');
    else if(type==='b')value=raw==='1'?'TRUE':raw==='0'?'FALSE':raw;
-   if(value!==''||formula)out+=(c.getAttribute('r')||'cell')+': '+JSON.stringify(value)+(formula?' [formula: '+JSON.stringify(formula)+']':'')+'\n';
+   if(value!==''||formula){values++;out+=(c.getAttribute('r')||'cell')+': '+JSON.stringify(value)+(formula?' [formula: '+JSON.stringify(formula)+']':'')+'\n';}
    if(out.length>180000)throw Error('Extracted spreadsheet exceeds processing capacity. Split the workbook.');
   }
  }
+ if(!values)throw Error('No readable spreadsheet cells found.');
  return out;
 }
 export async function extractDocument(file){
