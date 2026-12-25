@@ -166,3 +166,5 @@ html[data-theme=dark] .main:has(.active-page:not(#page-home)){
 @media(max-width:760px){#decision-lab fieldset{padding:10px}#decision-lab :is(input,textarea){font-size:16px}#decision-lab .panel{padding:14px}}
 
 .memory-row{display:grid;gap:8px;border-bottom:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}.objective-card textarea,.objective-card select{width:100%;max-width:100%;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}.objective-card fieldset{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
+
+#cloud-backup form,#cloud-backup .cloud-controls{display:grid;gap:12px;margin-top:12px}#cloud-backup form[hidden],#cloud-backup .cloud-controls[hidden]{display:none}#cloud-backup input{min-width:0;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;color:var(--text);background:var(--bg);font:inherit}#cloud-backup button{min-height:44px;white-space:normal}#cloud-backup p{overflow-wrap:anywhere}
