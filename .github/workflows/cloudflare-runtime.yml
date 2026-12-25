@@ -4,7 +4,8 @@ on:
     branches: [repair/credential-isolation, development]
     paths:
       - 'workers/**'
-      - 'wrangler.jsonc'
+      - 'wrangler*.jsonc'
+      - 'tests/fixtures/**'
       - 'api/**'
       - 'src/**'
       - 'public/**'
@@ -40,3 +41,11 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/mokshagna-worker.log' EXIT
           node scripts/cloudflare-runtime-smoke.mjs
+      - name: Shared SQLite request budget runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm exec --yes --package=wrangler@4.177.0 -- wrangler dev --local --config wrangler.ci.jsonc --ip 127.0.0.1 --port 8788 --persist-to /tmp/mokshagna-ci-budget > /tmp/mokshagna-budget.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/mokshagna-budget.log' EXIT
+          node scripts/cloudflare-budget-smoke.mjs
