@@ -174,3 +174,49 @@ async function status(){
   finally{updateLabel();}
 }
 buildDomains();paintIcons();updateTheme();renderCounts();renderObjectives();$('date-label').textContent=new Intl.DateTimeFormat('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());navigate(location.hash.slice(1)||'home',undefined,false);updateLabel();status();
+
+/* Optional cloud snapshot workspace: explicit backup/restore only, no background uploads. */
+async function mountCloudBackup(){
+ const parent=$('page-settings')?.querySelector('.settings-stack');if(!parent||!portable)return;
+ const panel=el('article','panel privacy-panel');panel.id='cloud-backup';panel.append(el('h2','','Cloud backup (preview)'));
+ const status=el('p','','Checking cloud availability…');status.setAttribute('role','status');panel.append(status);parent.append(panel);
+ let configured=false;
+ try{const response=await fetch('/api/cloud',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(response.ok)configured=(await response.json()).configured===true;}catch{}
+ if(!configured){status.textContent='Cloud backup is not configured. Local planning and JSON export/restore remain available.';return;}
+ panel.append(el('p','','Optional manual backup for this workspace. Backups are readable by the cloud database service; do not upload sensitive records. Existing verified cloud account required. This is not automatic synchronisation.'));
+ const login=el('form');const email=el('input');email.type='email';email.required=true;email.maxLength=254;email.autocomplete='email';email.setAttribute('aria-label','Cloud email');
+ const password=el('input');password.type='password';password.required=true;password.maxLength=256;password.autocomplete='current-password';password.setAttribute('aria-label','Cloud password');
+ const enter=el('button','primary','Sign in to cloud');enter.type='submit';login.append(email,password,enter);panel.append(login);
+ const controls=el('div','cloud-controls');controls.hidden=true;panel.append(controls);
+ const makeButton=(label)=>{const b=el('button','secondary',label);b.type='button';controls.append(b);return b;};
+ const load=makeButton('Load cloud backup'),save=makeButton('Back up current workspace'),restore=makeButton('Restore new projects locally'),remove=makeButton('Delete cloud backup'),exit=makeButton('Sign out of cloud');
+ let token='',snapshot=null,busy=false,generation=0,controller=null;
+ function render(){
+  login.hidden=Boolean(token);controls.hidden=!token;
+  enter.disabled=busy;load.disabled=busy;save.disabled=busy||!snapshot;restore.disabled=busy||!snapshot?.plans?.length;remove.disabled=busy||!snapshot?.revision;exit.disabled=busy;
+ }
+ function reset(message){
+  generation++;controller?.abort();token='';snapshot=null;busy=false;password.value='';email.value='';status.textContent=message;render();
+ }
+ async function invoke(action,fields={},credential=token){
+  const c=new AbortController();controller=c;
+  const response=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json',...(credential?{Authorization:'Bearer '+credential}:{})},body:JSON.stringify({action,...fields}),cache:'no-store',signal:AbortSignal.any([c.signal,AbortSignal.timeout(30000)])});
+  let data;try{data=await response.json();}catch{throw Error('Cloud service returned an unreadable response.');}
+  if(!response.ok){const error=Error(typeof data.error==='string'?data.error:'Cloud request failed.');error.status=response.status;throw error;}return data;
+ }
+ async function run(work){
+  if(busy)return;const gen=generation;busy=true;render();status.textContent='Working…';
+  const current=()=>generation===gen;
+  try{await work(current);}catch(e){if(current()){if(e.status===401)reset('Cloud sign-in required. Local projects were not changed.');else{if(e.status===409)snapshot=null;status.textContent=e.message;}}}
+  finally{if(current()){busy=false;controller=null;render();}}
+ }
+ login.onsubmit=e=>{e.preventDefault();const credentials={email:email.value,password:password.value};password.value='';run(async current=>{const data=await invoke('signin',credentials,'');if(!current())return;if(typeof data.accessToken!=='string')throw Error('Invalid cloud sign-in response.');token=data.accessToken;snapshot=null;email.value='';status.textContent='Cloud signed in. Load the existing backup before saving.';});};
+ load.onclick=()=>run(async current=>{const data=await invoke('load');if(!current())return;snapshot={revision:data.revision,plans:cleanProjects(data.plans),updatedAt:data.updatedAt};status.textContent=snapshot.revision?'Cloud backup loaded: '+snapshot.plans.length+' projects. Updated '+snapshot.updatedAt+'.':'No cloud backup exists yet.';});
+ save.onclick=()=>{if(!snapshot||!confirm('Replace the cloud backup with all projects in the current local workspace? This uploads their readable content, evidence and memory.'))return;const plans=cleanProjects(objectives),revision=snapshot.revision;run(async current=>{const data=await invoke('save',{plans,revision});if(!current())return;snapshot={revision:data.revision,plans:cleanProjects(data.plans),updatedAt:data.updatedAt};status.textContent='Cloud backup saved: '+snapshot.plans.length+' projects.';});};
+ restore.onclick=()=>{if(!snapshot)return;run(async current=>{const result=importBackup({version:1,objectives:snapshot.plans},objectives);if(!result.added){status.textContent='No new projects to restore. Existing projects were preserved.';return;}if(!confirm('Restore '+result.added+' new projects into the current workspace? Existing IDs will be preserved.')){status.textContent='Restore cancelled.';return;}if(current()&&await persist(result.plans))status.textContent='Restored '+result.added+' new projects.';else if(current())status.textContent='Local restore failed.';});};
+ remove.onclick=()=>{if(!snapshot?.revision||!confirm('Permanently delete this cloud backup? Local projects are unchanged.'))return;const revision=snapshot.revision;run(async current=>{await invoke('delete',{revision});if(!current())return;snapshot={revision:null,plans:[],updatedAt:null};status.textContent='Cloud backup deleted. Local projects unchanged.';});};
+ exit.onclick=async()=>{const credential=token;reset('Cloud signed out on this device.');try{await invoke('signout',{},credential);}catch{status.textContent='Cloud signed out locally; remote session revocation was not confirmed.';}};
+ window.addEventListener('life-workspace-change',()=>reset('Local workspace changed. Sign in to cloud again before backing up.'));
+ status.textContent='Cloud backup available. Sign in to a verified account.';render();
+}
+mountCloudBackup();
