@@ -1,3 +1,4 @@
+import {validCheckpoint} from './progress-engine.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,scrypt,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -36,7 +37,7 @@ export function accounts(file){
           (p.executionNotes===undefined||(typeof p.executionNotes==='string'&&p.executionNotes.length<=20000))&&
           (p.limitations===undefined||(Array.isArray(p.limitations)&&p.limitations.length<=11&&p.limitations.every(v=>typeof v==='string'&&v.length<=600)))&&
           Array.isArray(p.steps)&&p.steps.length>0&&p.steps.length<=8&&p.steps.every(s=>typeof s==='string'&&s.length<=600)&&
-          Array.isArray(p.done)&&p.done.every(i=>Number.isInteger(i)&&i>=0&&i<p.steps.length)))
+          validCheckpoint(p.checkpoint,p.steps.length)&&Array.isArray(p.done)&&p.done.every(i=>Number.isInteger(i)&&i>=0&&i<p.steps.length)))
         return fail(400,'Invalid plans.');
       const saved=db.prepare('UPDATE users SET plans=?,rev=rev+1 WHERE name=? AND rev=?').run(JSON.stringify(plans),user,rev);
       return saved.changes?reply(200,{rev:rev+1}):fail(409,'Reload to see the latest version.');
