@@ -19,7 +19,7 @@ export function outcomeSummary(value){
  const latest=measurements.at(-1);
  if(!latest)return {state:'unmeasured',latest:null,improvement:null,gap:null,progress:null,met:false};
  const sign=x.direction==='increase'?1:-1;
- const improvement=sign*(latest.value-x.baseline),needed=sign*(x.target-x.baseline);
+ const improvement=sign*(latest.value-x.baseline)||0,needed=sign*(x.target-x.baseline);
  const gap=Math.max(0,sign*(x.target-latest.value)),met=sign*(latest.value-x.target)>=0;
  return {state:met?'reported-target-met':'reported-target-not-met',latest:{id:latest.id,date:latest.date,value:latest.value,note:latest.note},improvement,gap,progress:100*improvement/needed,met};
 }
