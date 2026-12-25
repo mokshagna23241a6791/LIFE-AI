@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,sep,extname} from 'node:path';
+import {chromium} from 'playwright';
+import {zipSync,strToU8} from 'fflate';
+const base=resolve('dist'),requests=[];
+const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.jpg':'image/jpeg','.svg':'image/svg+xml','.wasm':'application/wasm'};
+const server=createServer(async(req,res)=>{
+ try{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/api/chat'){
+   res.setHeader('Content-Type','application/json');
+   if(req.method==='GET')return res.end(JSON.stringify({configured:true,provider:'test double'}));
+   let body='';for await(const part of req)body+=part;
+   requests.push(JSON.parse(body));
+   return res.end(JSON.stringify({answer:'Synthetic answer for browser verification.'}));
+  }
+  const file=resolve(base,'.'+(path==='/'?'/index.html':path));if(!file.startsWith(base+sep)){res.statusCode=403;return res.end();}
+  const content=await readFile(file);res.setHeader('Content-Type',types[extname(file)]||'application/octet-stream');res.end(content);
+ }catch{res.statusCode=404;res.end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const url='http://127.0.0.1:'+server.address().port;
+let browser,checks=0;
+function pass(name){checks++;console.log('BROWSER PASS:',name);}
+function pdfFixture(){
+ const stream='BT /F1 12 Tf 50 100 Td (Browser PDF sample) Tj ET';
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+Buffer.byteLength(stream)+' >>\nstream\n'+stream+'\nendstream'];
+ let out='%PDF-1.4\n';const offsets=[0];objects.forEach((object,i)=>{offsets.push(Buffer.byteLength(out));out+=(i+1)+' 0 obj\n'+object+'\nendobj\n';});const xref=Buffer.byteLength(out);out+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';return [...Buffer.from(out)];
+}
+try{
+ browser=await chromium.launch({headless:true});
+ const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'reduce'});
+ await context.route('**/*',route=>route.request().url().startsWith(url+'/')?route.continue():route.abort());
+ const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.setDefaultTimeout(12000);
+ await page.goto(url+'/#plan');await page.locator('#generate').waitFor();assert.equal(await page.locator('#generate-label').textContent(),'Create local plan');pass('portable planner initializes');
+ await page.fill('#problem','Browser guest objective');await page.click('#generate');await page.getByRole('button',{name:'Save objective'}).click();
+ await page.locator('#objective-list').getByText(/Browser guest objective/).waitFor();assert.equal(requests.length,0);pass('local planning and save do not send AI requests');
+ await page.getByLabel('Memory type').selectOption('constraint');await page.getByLabel('Project memory entry').fill('Guest-only constraint');await page.getByRole('button',{name:'Save memory'}).click();
+ await page.getByText('CONSTRAINT: Guest-only constraint').waitFor();pass('project-scoped memory persists');
+ await page.getByLabel('Project evidence, blockers and actual outcomes').fill('Synthetic evidence');await page.getByRole('button',{name:'Save progress evidence'}).click();await page.getByLabel('Project evidence, blockers and actual outcomes').waitFor();assert.equal(await page.getByLabel('Project evidence, blockers and actual outcomes').inputValue(),'Synthetic evidence');pass('execution evidence save');
+ await page.locator('#life-chat-launch').click();await page.locator('#life-chat textarea').fill('Guest-only chat draft');await page.locator('#life-chat-close').click();
+ await page.locator('#account').click();await page.locator('#switch').click();await page.fill('#username','browserprofile');await page.fill('#password','testpassword1!');await page.locator('#submit-auth').click();
+ await page.waitForFunction(()=>document.querySelector('#identity').textContent==='browserprofile');assert.equal(await page.locator('#objective-list').getByText(/Browser guest objective/).count(),0);assert.equal(await page.locator('#life-chat textarea').inputValue(),'');pass('profile switch isolates guest objectives and clears chat draft');
+ await page.locator('.navigation button[data-page="plan"]').first().click();await page.fill('#problem','Private profile objective');await page.click('#generate');await page.getByRole('button',{name:'Save objective'}).click();await page.locator('#objective-list').getByText(/Private profile objective/).waitFor();
+ const stored=await page.evaluate(()=>localStorage.getItem('life-portable-v1:browserprofile'));assert.ok(stored&&!stored.includes('Private profile objective'));pass('device profile is saved as ciphertext');
+ await page.locator('#account').click();await page.waitForFunction(()=>document.querySelector('#identity').textContent==='Guest');assert.equal(await page.locator('#objective-list').getByText(/Private profile objective/).count(),0);await page.locator('#objective-list').getByText(/Browser guest objective/).waitFor();pass('sign out restores guest scope');
+ await page.locator('#account').click();await page.fill('#username','browserprofile');await page.fill('#password','testpassword1!');await page.locator('#submit-auth').click();await page.locator('#objective-list').getByText(/Private profile objective/).waitFor();pass('encrypted profile reopens successfully');
+ await page.locator('.navigation button[data-page="tools"]').click();const lab=page.locator('#decision-lab');await lab.waitFor();
+ await lab.getByRole('spinbutton',{name:'Rating for Affordability (0–10; higher is better)'}).nth(0).fill('9');await lab.getByRole('spinbutton',{name:'Rating for Expected benefit (0–10; higher is better)'}).nth(0).fill('8');
+ await lab.getByRole('spinbutton',{name:'Rating for Affordability (0–10; higher is better)'}).nth(1).fill('5');await lab.getByRole('spinbutton',{name:'Rating for Expected benefit (0–10; higher is better)'}).nth(1).fill('5');
+ await lab.getByRole('button',{name:'Compare alternatives'}).click();await lab.getByText(/Highest weighted score.*Option A/).waitFor();pass('decision lab compares alternatives');
+ await lab.getByRole('button',{name:'Use in planner'}).first().click();assert.match(await page.locator('#problem').inputValue(),/Selected alternative: Option A/);pass('decision-to-planner handoff');
+ const word=zipSync({'word/document.xml':strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Browser Word sample</w:t></w:r></w:p></w:body></w:document>')});
+ const excel=zipSync({'xl/worksheets/sheet1.xml':strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Browser Excel sample</t></is></c><c r="B1"><v>42</v></c></row></sheetData></worksheet>')});
+ const extracted=await page.evaluate(async({pdf,word,excel})=>{
+  const {extractDocument}=await import('/document-reader.mjs');
+  const result={};
+  for(const [name,bytes] of [['sample.pdf',pdf],['sample.docx',word],['sample.xlsx',excel]])result[name]=await extractDocument(new File([new Uint8Array(bytes)],name));
+  return result;
+ },{pdf:pdfFixture(),word:[...word],excel:[...excel]});
+ assert.match(extracted['sample.pdf'],/Browser PDF sample/);pass('PDF text extraction in Chromium');
+ assert.match(extracted['sample.docx'],/Browser Word sample/);pass('DOCX text extraction in Chromium');
+ assert.match(extracted['sample.xlsx'],/Browser Excel sample/);assert.match(extracted['sample.xlsx'],/42/);pass('XLSX cell extraction in Chromium');
+ await page.locator('#life-chat-launch').click();await page.locator('#life-file-input').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('Local attachment fixture')});await page.waitForFunction(()=>document.querySelector('#life-chat textarea').value.includes('Local attachment fixture'));assert.equal(requests.length,0);pass('attachment stays local until explicit send');
+ await page.locator('#life-chat form button[type=submit]').click();await page.locator('#life-chat-log').getByText('Synthetic answer for browser verification.').waitFor();assert.equal(requests.length,1);assert.match(requests[0].messages.at(-1).text,/Local attachment fixture/);pass('editable attachment sent only on user submit');
+ await page.locator('#life-chat-close').click();await page.setViewportSize({width:390,height:844});await page.locator('#menu').click();await page.locator('.navigation button[data-page="tools"]').click();await page.locator('#decision-lab').getByRole('button',{name:'Compare alternatives'}).waitFor();pass('mobile navigation reaches decision lab');
+ assert.deepEqual(errors,[]);pass('no uncaught browser errors during smoke checks');console.log('BROWSER CHECKS PASSED:',checks);
+}finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
