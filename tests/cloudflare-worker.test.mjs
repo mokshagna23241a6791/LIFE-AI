@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createWorker} from '../workers/index.mjs';
 const origin='https://fixture.workers.dev',secret='synthetic-operator-fixture-only-123456789';
 const worker=createWorker();
-const env={LIFE_CF_OPERATOR_PREVIEW:'true',LIFE_CF_PREVIEW_TOKEN:secret,GROQ_API_KEY:'gsk_synthetic',ASSETS:{fetch:async()=>new Response('static fixture')}};
+const quota={idFromName:()=> 'fixture',get:()=>({fetch:async()=>Response.json({allowed:true})})};
+const env={PREVIEW_BUDGET:quota,LIFE_CF_OPERATOR_PREVIEW:'true',LIFE_CF_PREVIEW_TOKEN:secret,GROQ_API_KEY:'gsk_synthetic',ASSETS:{fetch:async()=>new Response('static fixture')}};
 const call=(path,init={},config=env)=>worker.fetch(new Request(origin+path,init),config);
 const post=(body,headers={})=>({method:'POST',headers:{origin,'content-type':'application/json','x-mokshagna-preview-token':secret,...headers},body:JSON.stringify(body)});
 test('Cloudflare forwards static assets',async()=>assert.equal(await (await call('/')).text(),'static fixture'));
@@ -23,3 +24,7 @@ test('existing validation still rejects bad chat envelope',async()=>assert.equal
 test('cloud remains disabled until configured',async()=>{const r=await call('/api/cloud',{headers:{'x-mokshagna-preview-token':secret}});assert.equal((await r.json()).configured,false);});
 test('voice rejects invalid data before contacting provider',async()=>assert.equal((await call('/api/transcribe',post({audio:'bad',format:'webm'}))).status,400));
 test('API response avoids caching',async()=>assert.equal((await call('/api/chat')).headers.get('cache-control'),'no-store'));
+
+test('protected POST fails closed when shared quota binding absent',async()=>assert.equal((await call('/api/chat',post({messages:[]}),{...env,PREVIEW_BUDGET:undefined})).status,503));
+test('shared rate limit propagated without provider call',async()=>{const limited={idFromName:()=> 'fixture',get:()=>({fetch:async()=>Response.json({allowed:false,retryAfter:12},{status:429})})};const r=await call('/api/chat',post({messages:[]}),{...env,PREVIEW_BUDGET:limited});assert.equal(r.status,429);assert.equal(r.headers.get('retry-after'),'12');});
+test('shared quota does not count health checks',async()=>{const forbidden={idFromName:()=>{throw Error('health must not reserve');}};assert.equal((await call('/api/chat',{headers:{'x-mokshagna-preview-token':secret}},{...env,PREVIEW_BUDGET:forbidden})).status,200);});
