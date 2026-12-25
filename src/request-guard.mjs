@@ -1,13 +1,16 @@
 // Best-effort warm-instance guard; not a distributed/authenticated rate limiter.
-export function createAdmissionGuard({maxConcurrent=3,maxPerMinute=30,windowMs=60000,clock=Date.now}={}){
- if(!Number.isInteger(maxConcurrent)||maxConcurrent<1||!Number.isInteger(maxPerMinute)||maxPerMinute<1||!Number.isFinite(windowMs)||windowMs<=0)throw Error('Invalid guard limits.');
- let active=0,starts=[];
+export function createAdmissionGuard({maxConcurrent=3,maxPerMinute=30,windowMs=60000,maxPerDay=null,dayMs=86400000,clock=Date.now}={}){
+ if(!Number.isInteger(maxConcurrent)||maxConcurrent<1||!Number.isInteger(maxPerMinute)||maxPerMinute<1||!Number.isFinite(windowMs)||windowMs<=0||maxPerDay!==null&&(!Number.isInteger(maxPerDay)||maxPerDay<1)||!Number.isFinite(dayMs)||dayMs<=0)throw Error('Invalid guard limits.');
+ let active=0,starts=[],daily=[],cooldownUntil=0;
  return {
+  cooldown(seconds){if(typeof seconds!=='number'||!Number.isFinite(seconds)||seconds<1)seconds=60;cooldownUntil=Math.max(cooldownUntil,clock()+Math.min(3600,seconds)*1000);},
   acquire(){
-   const now=clock();starts=starts.filter(t=>now-t<windowMs);
+   const now=clock();starts=starts.filter(t=>now-t<windowMs);daily=daily.filter(t=>now-t<dayMs);
+   if(now<cooldownUntil)return {ok:false,reason:'provider-cooldown',retryAfter:Math.max(1,Math.ceil((cooldownUntil-now)/1000))};
+   if(maxPerDay!==null&&daily.length>=maxPerDay)return {ok:false,reason:'daily',retryAfter:Math.max(1,Math.ceil((daily[0]+dayMs-now)/1000))};
    if(active>=maxConcurrent)return {ok:false,reason:'busy',retryAfter:5};
    if(starts.length>=maxPerMinute)return {ok:false,reason:'rate',retryAfter:Math.max(1,Math.ceil((starts[0]+windowMs-now)/1000))};
-   starts.push(now);active++;let released=false;
+   starts.push(now);if(maxPerDay!==null)daily.push(now);active++;let released=false;
    return {ok:true,release(){if(!released){released=true;active--;}}};
   }
  };
