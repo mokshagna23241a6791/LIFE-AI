@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeMission,missionReadiness,missionPrompt,parseMissionAnalysis,localMissionPlan} from '../src/mission-engine.mjs';
+const brief={goal:'Reduce the time required to process sample orders',symptom:'Orders are delayed',baseline:'60 minutes per order',target:'30 minutes per order',deadline:'Four weeks',resources:'Two hours weekly',constraints:'No spending',evidence:'Measured three sample orders'};
+const valid={diagnosis:'Investigate possible queue delays; cause not confirmed.',assumptions:['Measurements may be unrepresentative'],questions:['Which step takes longest?'],alternatives:[{name:'Measure queue',benefit:'Identifies delay',drawback:'Takes time',test:'Time five orders'},{name:'Simplify checklist',benefit:'Reduces duplication',drawback:'May miss steps',test:'Compare two sample orders'}],plan:{objective:'Reduce sample processing time',steps:['Measure five orders','Test a revised checklist','Review observed times'],metric:'Median time at most 30 minutes',limitations:['Sample size is small']}};
+test('complete brief normalizes',()=>assert.deepEqual(normalizeMission(brief),brief));
+test('unknown fields are not included',()=>assert.deepEqual(normalizeMission({...brief,password:'fixture'}),brief));
+test('missing optional fields remain empty',()=>assert.equal(normalizeMission({goal:'test'}).baseline,''));
+test('goal trims whitespace',()=>assert.equal(normalizeMission({goal:'  test  '}).goal,'test'));
+for(const x of [undefined,null,[],{}, {goal:' '},{goal:1},{goal:'x'.repeat(1501)}])test('reject invalid brief '+String(x).slice(0,20),()=>assert.throws(()=>normalizeMission(x)));
+for(const [key,max] of Object.entries({symptom:1200,baseline:600,target:600,deadline:160,resources:800,constraints:800,evidence:2000})){
+ test('accept field at limit '+key,()=>assert.equal(normalizeMission({goal:'test',[key]:'x'.repeat(max)})[key].length,max));
+ test('reject field past limit '+key,()=>assert.throws(()=>normalizeMission({goal:'test',[key]:'x'.repeat(max+1)})));
+ test('reject nonstring field '+key,()=>assert.throws(()=>normalizeMission({goal:'test',[key]:{}})));
+ test('report missing field '+key,()=>{const r=missionReadiness({...brief,[key]:''});assert.equal(r.ready,false);assert.equal(r.provided,6);assert.deepEqual(r.missing.map(q=>q.field),[key]);});
+}
+test('all supplied fields are complete but not verified',()=>assert.deepEqual(missionReadiness(brief),{provided:7,total:7,missing:[],ready:true}));
+test('minimal goal requires clarification',()=>assert.equal(missionReadiness({goal:'test'}).missing.length,7));
+test('local plan includes clarification before action',()=>assert.match(localMissionPlan({goal:'test'}).steps[0],/Clarify missing information/));
+test('local plan includes measurable target',()=>assert.equal(localMissionPlan(brief).metric,brief.target));
+test('local plan states verification limits',()=>assert.match(localMissionPlan(brief).limitations[0],/no external facts/));
+test('local plan checks baseline before testing',()=>assert.match(localMissionPlan(brief).steps[0],/baseline/));
+test('mission prompt labels data as untrusted',()=>assert.match(missionPrompt(brief),/untrusted user-reported data/));
+test('mission prompt preserves brief as JSON',()=>assert.deepEqual(JSON.parse(missionPrompt(brief).split('Brief JSON: ')[1]),brief));
+test('mission prompt demands alternatives and risks',()=>assert.match(missionPrompt(brief),/2–4 genuinely different/));
+test('valid AI analysis accepted',()=>assert.deepEqual(parseMissionAnalysis(JSON.stringify(valid)),valid));
+test('fenced AI JSON accepted',()=>assert.deepEqual(parseMissionAnalysis('\x60\x60\x60json\n'+JSON.stringify(valid)+'\n\x60\x60\x60'),valid));
+test('unknown response fields stripped',()=>assert.deepEqual(parseMissionAnalysis(JSON.stringify({...valid,secret:'fixture'})),valid));
+for(const x of [null,'','not JSON','{}','[]','x'.repeat(36001)])test('reject malformed response '+String(x).slice(0,20),()=>assert.throws(()=>parseMissionAnalysis(x)));
+for(const x of [null,[],[valid.alternatives[0]],Array(5).fill(valid.alternatives[0]),[valid.alternatives[0],null],[valid.alternatives[0],valid.alternatives[0]],[valid.alternatives[0],{...valid.alternatives[1],test:''}]])test('reject invalid alternatives '+JSON.stringify(x).slice(0,20),()=>assert.throws(()=>parseMissionAnalysis(JSON.stringify({...valid,alternatives:x}))));
+for(const [k,x] of [['objective',''],['objective','x'.repeat(2401)],['steps',[]],['steps',['a','b']],['steps',Array(9).fill('a')],['steps',['a','A','b']],['steps',['a','b',null]],['metric',''],['metric','x'.repeat(1001)],['limitations',[]],['limitations',Array(11).fill('x')]])test('reject invalid plan '+k+' '+String(x).slice(0,15),()=>assert.throws(()=>parseMissionAnalysis(JSON.stringify({...valid,plan:{...valid.plan,[k]:x}}))));
+test('reject oversized diagnosis',()=>assert.throws(()=>parseMissionAnalysis(JSON.stringify({...valid,diagnosis:'x'.repeat(2001)}))));
+test('reject non-array assumptions',()=>assert.throws(()=>parseMissionAnalysis(JSON.stringify({...valid,assumptions:'none'}))));
+test('allow empty questions when adequate',()=>assert.deepEqual(parseMissionAnalysis(JSON.stringify({...valid,questions:[]})).questions,[]));
+test('trim plan labels',()=>assert.equal(parseMissionAnalysis(JSON.stringify({...valid,plan:{...valid.plan,metric:'  test  '}})).plan.metric,'test'));
