@@ -24,3 +24,9 @@ private-data/
 backups/
 artifacts/
 __pycache__/
+
+# Cloudflare local secrets and tooling
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
