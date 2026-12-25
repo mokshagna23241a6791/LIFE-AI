@@ -1,0 +1,38 @@
+name: Cloud database policy checks
+on:
+  push:
+    branches: [repair/credential-isolation, development]
+    paths:
+      - 'docs/database/**'
+      - '.github/workflows/cloud-policy-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test actual PostgreSQL RLS with synthetic identity fixtures
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          set -eu
+          psql -h 127.0.0.1 -U fixture -d fixture -v ON_ERROR_STOP=1 -f docs/database/auth-fixtures.ci.sql
+          psql -h 127.0.0.1 -U fixture -d fixture -v ON_ERROR_STOP=1 -f docs/database/workspace-schema.review.sql
+          psql -h 127.0.0.1 -U fixture -d fixture -v ON_ERROR_STOP=1 -f docs/database/workspace-policy-tests.ci.sql
