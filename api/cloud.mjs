@@ -2,9 +2,9 @@ import {cloudConfig,cloudService,bearer,CloudError} from '../src/cloud-snapshot.
 import {createAdmissionGuard} from '../src/request-guard.mjs';
 const guard=createAdmissionGuard({maxConcurrent:3,maxPerMinute:30});
 const loginGuard=createAdmissionGuard({maxConcurrent:1,maxPerMinute:8});
-export default async function handler(req,res){
+export default async function handler(req,res,env=process.env){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
- const config=cloudConfig(process.env);
+ const config=cloudConfig(env);
  if(req.method==='GET')return res.status(200).json({configured:Boolean(config)});
  if(!config)return res.status(503).json({error:'Cloud backup is disabled.'});
  if(req.method!=='POST')return res.status(405).json({error:'POST required.'});
