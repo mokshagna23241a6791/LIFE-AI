@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {encryptBackup,decryptBackup} from '../src/encrypted-backup.mjs';
+import {cleanProjects} from '../src/project-data.mjs';
+const plans=[{id:'fixture',objective:'Private project evidence fixture',domain:'general',metric:'Verify result',demo:true,steps:['Test'],done:[],memory:[{id:'m',kind:'fact',text:'Private memory',createdAt:'2026-12-25T00:00:00.000Z'}]}];
+const password='fixture-passphrase-only';
+const backup=await encryptBackup(plans,password);
+test('encrypted backup round trip',async()=>assert.deepEqual(await decryptBackup(backup,password),cleanProjects(plans)));
+test('export contains no readable project content or passphrase',()=>{const s=JSON.stringify(backup);assert.ok(!s.includes('Private project'));assert.ok(!s.includes('Private memory'));assert.ok(!s.includes(password));});
+test('unique salt and IV for every backup',async()=>{const b=await encryptBackup(plans,password);assert.notEqual(b.salt,backup.salt);assert.notEqual(b.iv,backup.iv);assert.notEqual(b.data,backup.data);});
+test('incorrect passphrase fails authenticated decryption',async()=>await assert.rejects(decryptBackup(backup,'incorrect-fixture-password'),/Incorrect passphrase/));
+test('tampered ciphertext fails authentication',async()=>{const bytes=Uint8Array.from(atob(backup.data),x=>x.charCodeAt(0));bytes[0]^=1;await assert.rejects(decryptBackup({...backup,data:btoa(String.fromCharCode(...bytes))},password),/damaged backup/);});
+for(const [k,v] of [['format','bad'],['kdf','bad'],['iterations',1],['iterations',9999999999],['cipher','none'],['salt','AAAA'],['iv','AAAA'],['data','bad!'],['data','A'.repeat(1700000)]])test('invalid encrypted backup metadata '+k+' '+String(v).slice(0,12),async()=>await assert.rejects(decryptBackup({...backup,[k]:v},password)));
+test('reject short passphrase',async()=>await assert.rejects(encryptBackup(plans,'short'),/passphrase/));
+test('reject invalid projects before encryption',async()=>await assert.rejects(encryptBackup([{}],password)));
+test('empty workspace can be encrypted and recovered',async()=>assert.deepEqual(await decryptBackup(await encryptBackup([],password),password),[]));
