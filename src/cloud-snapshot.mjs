@@ -53,6 +53,7 @@ export function cloudService(config,{request=fetch,newRevision=()=>crypto.random
   const payload=snapshotPayload(row.payload);return Array.isArray(payload)?{revision:row.revision,plans:payload,updatedAt:row.updated_at}:{revision:row.revision,encrypted:payload,updatedAt:row.updated_at};
  }
  return {
+  async verifyIdentity(token){return identity(bearer('Bearer '+token));},
   async signIn(email,password){
    if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email.trim())||typeof password!=='string'||password.length<1||password.length>256)throw new CloudError(400,'Enter a valid email and password.');
    let session;try{session=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email:email.trim(),password}});}catch(e){if(e.status===429||e.status===502)throw e;throw new CloudError(401,'Unable to sign in. Check your credentials.');}
