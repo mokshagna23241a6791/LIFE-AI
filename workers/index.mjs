@@ -38,6 +38,7 @@ export function createWorker(){
   const browserAccess=!operator&&await verifyAccessToken(request.headers.get('cf-access-jwt-assertion'),env);
   if(url.protocol!=='https:')return json({error:'HTTPS required.'},403);
   if(request.method==='POST'&&request.headers.get('origin')!==url.origin)return json({error:'Origin rejected.'},403);
+  if(request.method==='POST'&&!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return json({error:'JSON required.'},415);
   const config=env.LIFE_SUPABASE_ACCESS_ENABLED==='true'&&cloudConfig({...env,VERCEL_ENV:'preview'});
   let supabaseAccess=false;
   if(config&&!operator&&!browserAccess&&request.headers.has('authorization')){
@@ -50,7 +51,6 @@ export function createWorker(){
   }
   let body;
   if(request.method==='POST'){
-   if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return json({error:'JSON required.'},415);
    try{body=await readBounded(request,route.max);}catch(e){return json({error:e.status?e.message:'Unable to read request.'},e.status||400);}
   }
   if(!operator&&!browserAccess&&!supabaseAccess&&(!loginCandidate||body?.action!=='signin'))return json({error:'Sign-in required.'},401);
