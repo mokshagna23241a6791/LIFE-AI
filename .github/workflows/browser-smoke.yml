@@ -1,0 +1,30 @@
+name: Browser smoke checks
+on:
+  push:
+    branches: [repair/credential-isolation, development]
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'scripts/portable.mjs'
+      - 'scripts/browser-smoke.mjs'
+      - 'package*.json'
+      - '.github/workflows/browser-smoke.yml'
+permissions:
+  contents: read
+concurrency:
+  group: browser-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --omit=optional --no-audit --no-fund
+      - run: node scripts/portable.mjs
+      - run: npm install --no-save --package-lock=false --ignore-scripts --omit=optional --no-audit --no-fund playwright@1.66.1
+      - run: npx --no-install playwright install chromium --with-deps
+      - run: node scripts/browser-smoke.mjs
