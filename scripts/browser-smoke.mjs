@@ -54,7 +54,9 @@ try{
  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'reduce'});
  await context.route('**/*',route=>route.request().url().startsWith(url+'/')?route.continue():route.abort());
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.setDefaultTimeout(12000);
- await page.goto(url+'/#plan');await page.locator('#generate').waitFor();assert.equal(await page.locator('#generate-label').textContent(),'Create local plan');pass('portable planner initializes');
+ await page.goto(url+'/#plan');
+ assert.ok(await page.locator('meta[http-equiv="Content-Security-Policy"]').count());
+ await page.evaluate(()=>{const s=document.createElement('script');s.textContent='window.__unsafeInlineRan=true';document.head.append(s);});assert.equal(await page.evaluate(()=>window.__unsafeInlineRan),undefined);pass('portable CSP rejects unapproved inline script');await page.locator('#generate').waitFor();assert.equal(await page.locator('#generate-label').textContent(),'Create local plan');pass('portable planner initializes');
  await page.fill('#problem','Browser guest objective');await page.click('#generate');await page.getByRole('button',{name:'Save objective'}).click();
  await page.locator('#objective-list').getByText(/Browser guest objective/).waitFor();assert.equal(requests.length,0);pass('local planning and save do not send AI requests');
  await page.getByLabel('Memory type').selectOption('constraint');await page.getByLabel('Project memory entry').fill('Guest-only constraint');await page.getByRole('button',{name:'Save memory'}).click();
