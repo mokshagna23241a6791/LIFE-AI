@@ -1,3 +1,4 @@
+import {missionReadiness,missionPrompt,parseMissionAnalysis,localMissionPlan} from '/src/mission-engine.mjs';
 import {encryptBackup,decryptBackup} from '/src/encrypted-backup.mjs';
 import {objectiveSearch,nextActionQueue} from '/src/practical-tools.mjs';
 import {compareWorkspaces,mergeWorkspaces} from '/src/workspace-merge.mjs';
@@ -253,3 +254,29 @@ function mountEncryptedBackup(){
  window.addEventListener('life-workspace-change',()=>{generation++;busy=false;pass.value='';picker.value='';status.textContent='Workspace changed. Backup controls reset.';render();});
 }
 mountEncryptedBackup();
+
+function mountMissionWorkspace(){
+ const root=$('page-tools');if(!root)return;
+ const panel=el('article','panel planner-panel');panel.id='mission-workspace';panel.append(el('h2','','Mission intelligence'),el('p','','Define the actual outcome, gather evidence, compare approaches and review an execution plan. Missing information stays explicitly unknown.'));
+ const form=el('form'),inputs={},labels={goal:'Goal or intended outcome',symptom:'Current problem or symptom',baseline:'Current measurable baseline',target:'Success criterion',deadline:'Timeframe or deadline',resources:'Available resources',constraints:'Constraints and risks',evidence:'Evidence and observations'};
+ const caps={goal:1500,symptom:1200,baseline:600,target:600,deadline:160,resources:800,constraints:800,evidence:2000};
+ for(const [key,label] of Object.entries(labels)){const wrap=el('label','',label),i=el('textarea');i.rows=key==='goal'||key==='evidence'?3:2;i.maxLength=caps[key];i.required=key==='goal';i.setAttribute('aria-label',label);wrap.append(i);inputs[key]=i;form.append(wrap);}
+ const status=el('p');status.setAttribute('role','status');const result=el('section');const review=el('button','primary','Assess mission locally');review.type='submit';const ai=el('button','secondary','Analyze mission with AI');ai.type='button';const cancel=el('button','text-btn','Cancel mission analysis');cancel.type='button';cancel.hidden=true;
+ form.append(review,ai,cancel);panel.append(form,status,result);root.append(panel);
+ let generation=0,controller=null;
+ const read=()=>Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]));
+ function reset(){generation++;controller?.abort();controller=null;ai.disabled=false;cancel.hidden=true;result.replaceChildren();status.textContent='';}
+ form.oninput=reset;cancel.onclick=()=>{reset();status.textContent='Analysis cancelled.';};
+ function planCard(plan,demo){const box=el('article','panel');box.append(el('h3','','Proposed execution plan'),el('p','',plan.objective));const list=el('ol');plan.steps.forEach(step=>list.append(el('li','',step)));box.append(list,el('p','','Success criterion: '+plan.metric));for(const note of plan.limitations)box.append(el('p','limitations',note));const handoff=el('button','primary','Review and save this plan');handoff.type='button';handoff.onclick=()=>{const domain=$('domain').value||'general';navigate('plan',domain);resetPreview();renderResult({...plan,domain,demo});};box.append(handoff);result.append(box);}
+ form.onsubmit=e=>{e.preventDefault();reset();try{const input=read(),r=missionReadiness(input);status.textContent=r.provided+' of '+r.total+' briefing fields provided. This measures completeness, not likelihood of success.';result.append(el('h3','','Information to clarify'));for(const q of r.missing)result.append(el('p','',q.question));if(r.ready)result.append(el('p','','All briefing fields supplied; independently verify their accuracy.'));planCard(localMissionPlan(input),true);}catch(e){status.textContent=e.message;}};
+ ai.onclick=async()=>{if(controller)return;let prompt;try{prompt=missionPrompt(read());}catch(e){status.textContent=e.message;return;}if(!confirm('Send this mission brief, including its evidence and constraints, to the AI provider for analysis? Remove confidential information first.'))return;reset();const gen=generation,c=new AbortController();controller=c;ai.disabled=true;cancel.hidden=false;status.textContent='Analyzing mission…';
+ try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',text:prompt}]}),signal:AbortSignal.any([c.signal,AbortSignal.timeout(45000)])});const data=await response.json();if(!response.ok)throw Error(data.error||'AI unavailable');const analysis=parseMissionAnalysis(data.answer);if(gen!==generation)return;
+ status.textContent='AI analysis is a proposal, not independently verified evidence.';
+ result.append(el('h3','','Diagnosis'),el('p','',analysis.diagnosis),el('h3','','Assumptions and questions'));
+ for(const a of analysis.assumptions)result.append(el('p','','Assumption: '+a));for(const q of analysis.questions)result.append(el('p','','Question: '+q));
+ result.append(el('h3','','Alternative approaches'));for(const a of analysis.alternatives){const box=el('article','panel');box.append(el('h4','',a.name),el('p','','Benefit: '+a.benefit),el('p','','Drawback: '+a.drawback),el('p','','Reversible test: '+a.test));result.append(box);}
+ planCard({...analysis.plan,limitations:['AI proposal; verify claims and feasibility independently.',...analysis.plan.limitations]},false);
+ }catch(e){if(gen===generation)status.textContent='Analysis unavailable: '+e.message+' You can still assess this mission locally.';}finally{if(gen===generation){controller=null;ai.disabled=false;cancel.hidden=true;}}};
+ window.addEventListener('life-workspace-change',()=>{reset();Object.values(inputs).forEach(i=>i.value='');});
+}
+mountMissionWorkspace();
