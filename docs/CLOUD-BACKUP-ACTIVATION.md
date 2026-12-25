@@ -20,3 +20,9 @@ Cloud backup supports client-side passphrase encryption (PBKDF2-SHA256, 600,000 
 
 
 Updated verified results: 13 PostgreSQL policy groups at a1624a86 (run 51803049089), and encrypted cloud browser flows at 2da82505 (run 51803219600). Actual Supabase provisioning and live Auth checks remain pending.
+
+## Supabase Worker authentication checkpoint
+
+The optional `LIFE_SUPABASE_ACCESS_ENABLED=true` Worker flag permits verified Supabase bearer identities and a bounded initial sign-in route when cloud configuration is enabled. Keep it false in deployed environments until regression and end-to-end tests pass. Public GET /api/cloud exposes only capability availability. HTTPS, same-origin JSON POST validation and shared quotas apply. Authenticated provider calls consume both identity and provider allowances; authenticated cloud calls consume one cloud allowance. Review quota behavior before beta.
+
+Persistent sessions are not implemented: the existing browser discards refresh tokens, and AI/voice frontend authentication wiring remains pending. Do not enable the flag for general users or claim end-to-end readiness. Test two real controlled accounts, expiry, logout, account switching and unauthorized requests before deployment. Database-level simulated-claim isolation tests passed, with all temporary rows rolled back; these are not real login tests.
