@@ -81,9 +81,9 @@ function mountDecisionLab(){
       const missing=make('details');missing.append(make('summary','Missing evidence ('+s.missing.length+' unrated positive-weight criteria)'));for(const m of s.missing)missing.append(make('p',m.option+' — '+m.criterion+' (weight '+m.weight+')'));output.append(missing);
       const scenarios=make('details');scenarios.append(make('summary','Weight sensitivity (±10 points, one criterion at a time)'));
       for(const x of sensitivity)scenarios.append(make('p',x.criterion+' → '+x.weight+': '+(x.leader||'overlapping: '+x.contenders.join(', '))));output.append(scenarios);
-      output.append(button('Export comparison (JSON)',()=>{if(!calculated)return;const blob=new Blob([JSON.stringify(calculated,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=make('a');a.href=url;a.download='mokshagna-decision.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
+      output.append(button('Export comparison (JSON)',()=>{if(!calculated||!confirm('Export an unencrypted comparison including evidence and estimates?'))return;const blob=new Blob([JSON.stringify(calculated,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=make('a');a.href=url;a.download='mokshagna-decision.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
     }catch(err){output.append(make('p',err.message,'error'));}
   };
-  form.append(field('Decision goal',goal),resources,criteriaArea,optionsArea,submit);section.append(form,output);root.append(section);render();
+  form.append(field('Decision goal',goal),resources,criteriaArea,optionsArea,submit);section.append(form,output);root.append(section);render();window.addEventListener('life-workspace-change',()=>{goal.value='';criteria=[{name:'Affordability',weight:50},{name:'Expected benefit',weight:50}];options=[initialOption('Option A'),initialOption('Option B')];options.forEach(o=>o.ratings=criteria.map(()=>null));limits={cost:null,days:null,hours:null};resources.querySelectorAll('input').forEach(i=>i.value='');calculated=null;output.replaceChildren();render();});
 }
 mountDecisionLab();
