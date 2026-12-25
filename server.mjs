@@ -7,9 +7,9 @@ import { resolve } from 'node:path';
 import { preview, validateInput, calculateBudget, InputError } from './src/workflow.mjs';
 import { createProvider } from './src/provider.mjs';
 const publicDir=fileURLToPath(new URL('./public/',import.meta.url));
-const files=new Map([['/','index.html'],['/index.html','index.html'],['/styles.css','styles.css'],['/app.js','app.js'],['/mark.svg','mark.svg']]);
+const files=new Map([['/','index.html'],['/index.html','index.html'],['/styles.css','styles.css'],['/app.js','app.js'],['/decision-lab.js','decision-lab.js'],['/src/decision-engine.mjs','../src/decision-engine.mjs'],['/mark.svg','mark.svg']]);
 for(const file of 'hero business career money learning consumer style food'.split(' ').map(x=>x+'.jpg').concat(['body.woff2','display.woff2'])) files.set('/media/'+file,'media/'+file);
-const mime={'.jpg':'image/jpeg','.woff2':'font/woff2','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml'};
+const mime={'.jpg':'image/jpeg','.woff2':'font/woff2','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.svg':'image/svg+xml'};
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
 async function readBody(req,limit=16000){
  if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??'')) throw new InputError('Expected application/json.');
