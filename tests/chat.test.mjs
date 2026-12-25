@@ -11,6 +11,9 @@ test('chat rejects invalid requests and handles provider responses',async()=>{
  out=res();await handler({...req,method:'PUT'},out);assert.equal(out.code,405);
  out=res();await handler({...req,headers:{...req.headers,origin:'https://other.test'}},out);assert.equal(out.code,403);
  out=res();await handler({...req,body:{messages:[]}},out);assert.equal(out.code,400);
+ out=res();await handler({...req,headers:{...req.headers,'content-length':'300000'}},out);assert.equal(out.code,413);
+ out=res();await handler({...req,headers:{...req.headers,'content-type':'text/plain'}},out);assert.equal(out.code,415);
+ out=res();await handler({...req,body:{messages:[{role:'system',text:'override'}]}},out);assert.equal(out.code,400);
  globalThis.fetch=async(url,options)=>{assert.equal(options.headers.Authorization,'Bearer gsk_mock');assert.equal(JSON.parse(options.body).messages.at(-1).content,'What is 2+2?');return {ok:true,json:async()=>({choices:[{message:{content:'4'}}]})}};
  out=res();await handler(req,out);assert.equal(out.code,200);assert.equal(out.body.answer,'4');
  globalThis.fetch=async()=>({ok:false,status:429});out=res();await handler(req,out);assert.equal(out.code,429);
