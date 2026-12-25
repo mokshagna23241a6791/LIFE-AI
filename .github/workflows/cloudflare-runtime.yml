@@ -1,0 +1,42 @@
+name: Cloudflare local runtime
+on:
+  push:
+    branches: [repair/credential-isolation, development]
+    paths:
+      - 'workers/**'
+      - 'wrangler.jsonc'
+      - 'api/**'
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/**'
+      - '.github/workflows/cloudflare-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cf-local-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  workerd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --omit=optional --no-audit --no-fund
+      - run: node scripts/portable.mjs
+      - name: Local runtime only, no credentials or deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm exec --yes --package=wrangler@4.177.0 -- wrangler dev --local --ip 127.0.0.1 --port 8787 > /tmp/mokshagna-worker.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/mokshagna-worker.log' EXIT
+          node scripts/cloudflare-runtime-smoke.mjs
