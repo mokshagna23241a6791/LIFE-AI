@@ -12,4 +12,4 @@ const html=read('public/index.html')
   .replace('Local demo · No external actions','On this device · No login required');
 mkdirSync('dist',{recursive:true});
 cpSync('public/media','dist/media',{recursive:true});
-writeFileSync('dist/index.html',html.replace('</body>',()=>read('public/assistant-panel.html')+'</body>'));
+writeFileSync('dist/index.html',html.replace('</body>',()=>'<script>'+read('src/document-chunks.mjs').replace('export function chunkDocument','function chunkDocument')+'\nwindow.lifeChunkDocument=chunkDocument;</script>'+read('public/assistant-panel.html')+'</body>'));
