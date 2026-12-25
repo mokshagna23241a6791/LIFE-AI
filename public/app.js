@@ -111,7 +111,7 @@ function resetPreview() {
   if (!$('generate').disabled) updateLabel();
 }
 function updateLabel() {
-  $('generate-label').textContent = $('live').checked ? 'Generate AI plan' : 'Generate local plan';
+  $('generate-label').textContent = 'Ask LIFE AI';
 }
 function readGoal(input, alert) {
   const text = input.value.trim();
@@ -147,41 +147,17 @@ $('quick-form').addEventListener('submit', e => {
 async function api(path,body){if(portable)return portable(path,body);const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});const data=await response.json();if(!response.ok)throw new Error(data.error?.message??'Request failed. Try again.');return data;}
 function renderResult(r){const root=$('result');root.replaceChildren();$('result-empty').hidden=true;root.hidden=false;const head=el('div','result-top');head.append(el('span','eyebrow muted','YOUR ACTION PLAN'),el('span','mode-pill',r.demo?'LOCAL TEMPLATE':'LIVE AI'));root.append(head,el('h2','result-objective',r.objective));const steps=el('ol','result-steps');r.steps.forEach((s,i)=>{const li=el('li');li.append(el('span','step-index',String(i+1).padStart(2,'0')),el('span','',s));steps.append(li);});root.append(steps);const metric=el('div','metric-block');metric.append(el('span','text-tag','SUCCESS METRIC'),el('p','',r.metric));root.append(metric);const limits=el('div','limitations');limits.append(el('strong','','Limitations'));const ul=el('ul');r.limitations.forEach(s=>ul.append(el('li','',s)));limits.append(ul);root.append(limits);const save=el('button','primary full');save.append(icon('plus'),document.createTextNode('Save objective'),icon('arrow-right','push-right'));save.addEventListener('click',async()=>{if(objectives.length>=100){toast('Maximum 100 saved objectives. Delete one first.');return;}if(await persist([{id:crypto.randomUUID(),objective:r.objective,domain:r.domain,steps:r.steps,metric:r.metric,limitations:r.limitations,demo:r.demo,done:[],createdAt:new Date().toISOString()},...objectives])){$('plan-form').reset();
     resetPreview();toast('Objective saved.');navigate('objectives');}});root.append(save);}
-$('plan-form').addEventListener('submit', async e => {
-  e.preventDefault();
-  if ($('generate').disabled) return;
-  const problem = readGoal($('problem'), $('plan-error'));
-  if (!problem) return;
-  const current = revision;
-  const live = liveAvailable && $('live').checked;
-  $('plan-error').hidden = true;
-  $('generate').disabled = $('live').disabled = true;
-  $('generate-label').textContent = 'Generating plan…';
-  $('result-panel').setAttribute('aria-busy','true');
-  $('result').hidden = true;
-  $('result-empty').hidden = false;
-  try {
-    const plan = await api('/api/workflow/preview', {
-      problem, domain: $('domain').value, mode: live ? 'live' : 'local'
-    });
-    if (current !== revision) return;
-    renderResult(plan);
-    if (!$('page-plan').hidden) $('result').focus();
-  } catch {
-    if (current !== revision) return;
-    $('result').hidden = true;
-    $('result-empty').hidden = false;
-    $('plan-error').textContent = 'Plan unavailable. Check your connection and try again.';
-    $('plan-error').hidden = false;
-  } finally {
-    $('generate').disabled = $('live').disabled = false;
-    updateLabel();
-    if (!$('plan-error').hidden) {
-      $('generate-label').textContent = live ? 'Retry AI plan' : 'Retry local plan';
-      $('generate').focus();
-    }
-    $('result-panel').removeAttribute('aria-busy');
-  }
+$('plan-form').addEventListener('submit', e => {
+ e.preventDefault();
+ const problem=readGoal($('problem'),$('plan-error'));
+ if(!problem)return;
+ const panel=document.querySelector('#life-chat');
+ const launch=document.querySelector('#life-chat-launch');
+ if(!panel||!launch){$('plan-error').textContent='AI assistant unavailable in this build.';$('plan-error').hidden=false;return;}
+ if(panel.hidden)launch.click();
+ const input=panel.querySelector('textarea');
+ input.value=problem;
+ input.focus();
 });
 const rupees=paise=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:paise%100===0?0:2,maximumFractionDigits:2}).format(paise/100);
 $('budget-form').addEventListener('submit',async e=>{e.preventDefault();$('budget-error').hidden=true;const button=e.currentTarget.querySelector('button[type=submit]');button.disabled=true;try{const r=await api('/api/budget',Object.fromEntries(new FormData(e.currentTarget)));$('budget-available').textContent=rupees(r.available);$('budget-available').classList.toggle('negative',r.available<0);$('budget-message').textContent=r.available<0?'Planned spending and savings exceed income. Review your inputs.':'Remaining after expenses and planned savings.';$('expenses-label').textContent=rupees(r.expenses);$('saving-label').textContent=rupees(r.saving);const max=Math.max(r.income,r.expenses,r.saving,1);$('expenses-bar').max=max;$('expenses-bar').value=r.expenses;$('saving-bar').max=max;$('saving-bar').value=r.saving;}catch(err){$('budget-error').textContent=err.message;$('budget-error').hidden=false;}finally{button.disabled=false;}});
