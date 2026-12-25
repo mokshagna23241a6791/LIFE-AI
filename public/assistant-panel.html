@@ -52,6 +52,7 @@
 @keyframes life-ambient-flow{0%{background-position:0 0,100% 100%,50% 0}100%{background-position:100% 100%,0 0,50% 100%}}
 @media(prefers-reduced-motion:reduce){#life-ambient{animation:none}}
 #life-tools{display:flex;gap:6px;flex-wrap:wrap}#life-tools button{font-size:13px}#life-privacy{font-size:12px;line-height:1.4;color:#d0c3e5}
+#life-chat{position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;max-width:none!important;max-height:none!important;border-radius:0!important;border:0!important;opacity:1!important;background-color:#100b20!important;box-shadow:none!important;padding: max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));box-sizing:border-box}#life-chat::before,#life-chat::after{border-radius:0!important;inset:0!important}#life-chat:not([hidden])~#life-chat-launch{visibility:hidden}#life-chat[hidden]{display:none!important}
 </style>
 <button id="life-chat-launch" type="button" aria-expanded="false">Ask LIFE AI</button>
 <section id="life-chat" hidden aria-label="LIFE AI conversation">
