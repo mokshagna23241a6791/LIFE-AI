@@ -1,5 +1,14 @@
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
+ if(req.method==='GET' && process.env.VERCEL_ENV==='preview'){
+ if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:'Missing key'});
+ try{
+ const upstream=await fetch('https://generativelanguage.googleapis.com/v1beta/models',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY},signal:AbortSignal.timeout(10000)});
+ if(!upstream.ok)return res.status(502).json({providerStatus:upstream.status});
+ const data=await upstream.json();
+ return res.status(200).json({configuredModel:process.env.GEMINI_MODEL,models:(data.models||[]).filter(m=>m.supportedGenerationMethods?.includes('generateContent')).map(m=>m.name)});
+ }catch{return res.status(502).json({error:'Provider connection failed'});}
+ }
  if(req.method!=='POST') return res.status(405).json({error:'POST required'});
  // Preview only until persistent authentication and quotas are implemented.
  if(process.env.VERCEL_ENV!=='preview') return res.status(503).json({error:'AI preview only'});
