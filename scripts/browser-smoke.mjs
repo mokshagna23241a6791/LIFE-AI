@@ -30,6 +30,7 @@ const server=createServer(async(req,res)=>{
    if(req.method==='GET')return res.end(JSON.stringify({configured:true,provider:'test double'}));
    let body='';for await(const part of req)body+=part;
    requests.push(JSON.parse(body));
+   if(requests.at(-1).messages?.at(-1)?.text?.includes('Brief JSON: '))return res.end(JSON.stringify({answer:JSON.stringify({diagnosis:'Synthetic diagnosis; cause requires verification.',assumptions:['Sample data only'],questions:['Confirm the baseline.'],alternatives:[{name:'Measure first',benefit:'Evidence',drawback:'Takes time',test:'Record measurements'},{name:'Compare process',benefit:'Identifies differences',drawback:'Limited sample',test:'Compare two samples'}],plan:{objective:'Fixture AI mission outcome',steps:['Measure baseline','Run reversible test','Review result'],metric:'Measured improvement',limitations:['Synthetic proposal only']}})}));
    return res.end(JSON.stringify({answer:'Synthetic answer for browser verification.'}));
   }
   const file=resolve(base,'.'+(path==='/'?'/index.html':path));if(!file.startsWith(base+sep)){res.statusCode=403;return res.end();}
@@ -119,6 +120,11 @@ try{
  await enc.getByLabel('Backup passphrase').fill('fixture-backup-passphrase');await enc.locator('input[type=file]').setInputFiles(path);await enc.getByText('No new projects; existing IDs preserved.').waitFor();pass('encrypted restore decrypts successfully and preserves existing IDs');
  await enc.getByLabel('Backup passphrase').fill('wrong-fixture-passphrase');await enc.locator('input[type=file]').setInputFiles(path);await enc.getByText('Incorrect passphrase or damaged backup.').waitFor();pass('incorrect encrypted backup passphrase fails safely');
 
+ await page.locator('.navigation button[data-page="tools"]').click();const mission=page.locator('#mission-workspace');
+ await mission.getByLabel('Goal or intended outcome').fill('Reduce sample order delays');await mission.getByLabel('Success criterion').fill('Median processing time 30 minutes');
+ const beforeMission=requests.length;await mission.getByRole('button',{name:'Assess mission locally'}).click();await mission.getByText(/1 of 7 briefing fields provided/).waitFor();assert.equal(requests.length,beforeMission);pass('mission local diagnosis reports missing context without network request');
+ await mission.getByRole('button',{name:'Analyze mission with AI'}).click();await mission.getByText('Synthetic diagnosis; cause requires verification.').waitFor();await mission.getByText('Measure first',{exact:true}).waitFor();assert.equal(requests.length,beforeMission+1);pass('mission AI response validates and shows alternative tests');
+ await mission.getByRole('button',{name:'Review and save this plan'}).click();await page.locator('#result').getByText('Fixture AI mission outcome',{exact:true}).waitFor();pass('mission proposal transfers to existing planner without automatic save');
  await page.setViewportSize({width:390,height:844});await page.locator('#menu').click();await page.locator('.navigation button[data-page="tools"]').click();await page.locator('#decision-lab').getByRole('button',{name:'Compare alternatives'}).waitFor();pass('mobile navigation reaches decision lab');
  assert.deepEqual(errors,[]);pass('no uncaught browser errors during smoke checks');console.log('BROWSER CHECKS PASSED:',checks);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
