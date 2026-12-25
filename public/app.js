@@ -24,14 +24,17 @@ if(account.name){
 }
 const channel = portable || !window.BroadcastChannel ? {postMessage(){}} : new BroadcastChannel('life-account');
 channel.onmessage=()=>location.reload();
-let registering=false;
+let registering=false,authBusy=false;
 $('account').onclick=async()=>{
+  if(saving||authBusy){toast('Finish the current workspace operation first.');return;}
   if(!account.name)return $('auth').showModal();
+  authBusy=true;
   try{
+    window.dispatchEvent(new Event('life-workspace-change'));
     await api('/api/account/logout',{});
     channel.postMessage('logout');
     location.reload();
-  }catch{toast('Unable to sign out. Try again.')}
+  }catch{toast('Unable to sign out. Try again.')}finally{authBusy=false;}
 };
 $('dismiss').onclick=()=>$('auth').close();
 $('auth').onclose=()=>{$('credentials').reset();$('auth-error').textContent=''};
@@ -45,7 +48,8 @@ $('switch').onclick=()=>{
 };
 $('credentials').onsubmit=async e=>{
   e.preventDefault();
-  $('submit-auth').disabled=true;
+  if(saving||authBusy){toast('Finish the current workspace operation first.');return;}
+  authBusy=true;$('submit-auth').disabled=true;
   try{
     const session=await api('/api/account/'+(registering?'register':'login'),{name:$('username').value,password:$('password').value});
     if(portable){
@@ -66,11 +70,11 @@ $('credentials').onsubmit=async e=>{
     channel.postMessage('login');
     location.reload();
   }catch(err){$('auth-error').textContent=err.message}
-  finally{$('submit-auth').disabled=false}
+  finally{authBusy=false;$('submit-auth').disabled=false}
 };
 let saving=false;
 async function persist(next){
-  if(saving){toast('A save is in progress. Try again shortly.');return false;}
+  if(saving||authBusy){toast('A workspace operation is in progress. Try again shortly.');return false;}
   saving=true;
   try{
     next=cleanProjects(next);
@@ -210,12 +214,12 @@ async function mountCloudBackup(){
   try{await work(current);}catch(e){if(current()){if(e.status===401)reset('Cloud sign-in required. Local projects were not changed.');else{if(e.status===409)snapshot=null;status.textContent=e.message;}}}
   finally{if(current()){busy=false;controller=null;render();}}
  }
- login.onsubmit=e=>{e.preventDefault();const credentials={email:email.value,password:password.value};password.value='';run(async current=>{const data=await invoke('signin',credentials,'');if(!current())return;if(typeof data.accessToken!=='string')throw Error('Invalid cloud sign-in response.');token=data.accessToken;snapshot=null;email.value='';status.textContent='Cloud signed in. Load the existing backup before saving.';});};
+ login.onsubmit=e=>{e.preventDefault();if(busy)return;const credentials={email:email.value,password:password.value};password.value='';run(async current=>{const data=await invoke('signin',credentials,'');if(!current())return;if(typeof data.accessToken!=='string')throw Error('Invalid cloud sign-in response.');token=data.accessToken;snapshot=null;email.value='';status.textContent='Cloud signed in. Load the existing backup before saving.';});};
  load.onclick=()=>run(async current=>{const data=await invoke('load');if(!current())return;snapshot={revision:data.revision,plans:cleanProjects(data.plans),updatedAt:data.updatedAt};status.textContent=snapshot.revision?'Cloud backup loaded: '+snapshot.plans.length+' projects. Updated '+snapshot.updatedAt+'.':'No cloud backup exists yet.';});
  save.onclick=()=>{if(!snapshot||!confirm('Replace the cloud backup with all projects in the current local workspace? This uploads their readable content, evidence and memory.'))return;const plans=cleanProjects(objectives),revision=snapshot.revision;run(async current=>{const data=await invoke('save',{plans,revision});if(!current())return;snapshot={revision:data.revision,plans:cleanProjects(data.plans),updatedAt:data.updatedAt};status.textContent='Cloud backup saved: '+snapshot.plans.length+' projects.';});};
  restore.onclick=()=>{if(!snapshot)return;run(async current=>{const result=importBackup({version:1,objectives:snapshot.plans},objectives);if(!result.added){status.textContent='No new projects to restore. Existing projects were preserved.';return;}if(!confirm('Restore '+result.added+' new projects into the current workspace? Existing IDs will be preserved.')){status.textContent='Restore cancelled.';return;}if(current()&&await persist(result.plans))status.textContent='Restored '+result.added+' new projects.';else if(current())status.textContent='Local restore failed.';});};
  remove.onclick=()=>{if(!snapshot?.revision||!confirm('Permanently delete this cloud backup? Local projects are unchanged.'))return;const revision=snapshot.revision;run(async current=>{await invoke('delete',{revision});if(!current())return;snapshot={revision:null,plans:[],updatedAt:null};status.textContent='Cloud backup deleted. Local projects unchanged.';});};
- exit.onclick=async()=>{const credential=token;reset('Cloud signed out on this device.');try{await invoke('signout',{},credential);}catch{status.textContent='Cloud signed out locally; remote session revocation was not confirmed.';}};
+ exit.onclick=async()=>{const credential=token;reset('Cloud signed out on this device.');const gen=generation;try{await invoke('signout',{},credential);}catch{if(generation===gen&&!token)status.textContent='Cloud signed out locally; remote session revocation was not confirmed.';}};
  window.addEventListener('life-workspace-change',()=>reset('Local workspace changed. Sign in to cloud again before backing up.'));
  status.textContent='Cloud backup available. Sign in to a verified account.';render();
 }
