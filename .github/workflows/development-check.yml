@@ -19,5 +19,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --omit=optional --no-audit --no-fund
+      - name: Record generated dependency lock
+        run: node -e "console.log('DEPENDENCY_LOCK_BASE64='+require('node:fs').readFileSync('package-lock.json').toString('base64'))"
       - run: npm run build
       - run: node scripts/portable.mjs
