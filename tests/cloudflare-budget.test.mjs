@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reserveBudget,PreviewBudget,sharedBudget} from '../workers/preview-budget.mjs';
+test('five shared provider requests per UTC minute',()=>{let p;for(let i=0;i<5;i++){const r=reserveBudget(p,'provider',1000);assert.equal(r.allowed,true);p=r.state;}assert.equal(reserveBudget(p,'provider',1000).retryAfter,59);assert.equal(reserveBudget(p,'provider',60000).allowed,true);});
+test('60 provider requests across minute windows per UTC day',()=>{let p;for(let i=0;i<60;i++)p=reserveBudget(p,'provider',Math.floor(i/5)*60000).state;const r=reserveBudget(p,'provider',720000);assert.equal(r.allowed,false);assert.equal(r.retryAfter,85680);assert.equal(reserveBudget(p,'provider',86400000).allowed,true);});
+test('cloud budget isolated from provider',()=>{let p;for(let i=0;i<10;i++)p=reserveBudget(p,'cloud',0).state;assert.equal(reserveBudget(p,'cloud',0).allowed,false);assert.equal(reserveBudget(undefined,'provider',0).allowed,true);});
+test('invalid persisted counter rejected',()=>assert.throws(()=>reserveBudget({minute:0,day:0,minuteCount:-1,dayCount:0},'provider',0)));
+test('invalid bucket rejected',()=>assert.throws(()=>reserveBudget(undefined,'__proto__',0)));
+test('quota survives object reconstruction',async()=>{const data=new Map();const storage={transaction:async f=>f({get:async k=>data.get(k),put:async(k,v)=>data.set(k,v)})};const req=()=>new Request('https://budget.internal/reserve',{method:'POST',body:'provider'});for(let i=0;i<5;i++)assert.equal((await new PreviewBudget({storage}).fetch(req())).status,200);assert.equal((await new PreviewBudget({storage}).fetch(req())).status,429);assert.equal(data.size,1);});
+test('storage failure closes admission',async()=>{const obj=new PreviewBudget({storage:{transaction:async()=>{throw Error('fixture');}}});assert.equal((await obj.fetch(new Request('https://budget.internal/reserve',{method:'POST',body:'provider'}))).status,503);});
+test('malformed budget response cannot permit provider call',async()=>{const env={PREVIEW_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>Response.json({allowed:'true'})})}};assert.deepEqual(await sharedBudget(env,'provider'),{allowed:false,status:503});});
