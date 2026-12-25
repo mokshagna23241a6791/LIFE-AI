@@ -18,3 +18,15 @@ test('chat rejects invalid requests and handles provider responses',async()=>{
  process.env.VERCEL_ENV='production';out=res();await handler(req,out);assert.equal(out.code,503);
  }finally{globalThis.fetch=original;for(const k of ['VERCEL_ENV','GROQ_API_KEY']){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k]}}
 });
+
+test('research consent isolates public query and handles source failures',async()=>{
+ const oldEnv=process.env.VERCEL_ENV,oldKey=process.env.GROQ_API_KEY,original=globalThis.fetch;
+ try{process.env.VERCEL_ENV='preview';process.env.GROQ_API_KEY='gsk_mock';
+ const req={method:'POST',headers:{host:'example.test',origin:'https://example.test','content-type':'application/json'},body:{messages:[{role:'user',text:'Private goal. Research topic: private secret'}],researchTopic:'public topic'}};
+ let calls=[];globalThis.fetch=async(url,opts)=>{calls.push(String(url));if(String(url).includes('wikipedia.org')){assert.equal(new URL(url).searchParams.get('gsrsearch'),'public topic');return {ok:true,json:async()=>({query:{pages:{1:{title:'Public topic',fullurl:'https://en.wikipedia.org/wiki/Public_topic',extract:'Public evidence'}}}})}}return {ok:true,json:async()=>({choices:[{message:{content:'Answer'}}]})}};
+ let out=res();await handler(req,out);assert.equal(out.code,200);assert.equal(out.body.researchUsed,false);assert.equal(calls.length,1);
+ calls=[];out=res();await handler({...req,body:{...req.body,researchConsent:true}},out);assert.equal(out.code,200);assert.equal(out.body.researchUsed,true);assert.equal(calls.length,2);
+ globalThis.fetch=async(url)=>String(url).includes('wikipedia.org')?{ok:false,status:503}:{ok:true,json:async()=>({choices:[{message:{content:'Unverified answer'}}]})};out=res();await handler({...req,body:{...req.body,researchConsent:true}},out);assert.equal(out.code,200);assert.equal(out.body.researchUsed,false);
+ out=res();await handler({...req,body:{messages:[{role:'user',text:'/research public topic'}]}},out);assert.equal(out.code,502);
+ }finally{globalThis.fetch=original;for(const [k,v] of [['VERCEL_ENV',oldEnv],['GROQ_API_KEY',oldKey]]){if(v===undefined)delete process.env[k];else process.env[k]=v}}
+});
