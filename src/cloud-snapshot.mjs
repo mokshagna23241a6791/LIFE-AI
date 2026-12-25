@@ -1,3 +1,4 @@
+import {cleanEncryptedEnvelope} from './encrypted-backup.mjs';
 import {cleanProjects} from './project-data.mjs';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export class CloudError extends Error{
@@ -19,7 +20,7 @@ export function snapshotRevision(value){
  return value;
 }
 export function snapshotPayload(value){
- try{return cleanProjects(value);}catch{throw new CloudError(400,'Invalid workspace snapshot or capacity exceeded.');}
+ try{return Array.isArray(value)?cleanProjects(value):cleanEncryptedEnvelope(value);}catch{throw new CloudError(400,'Invalid workspace snapshot or capacity exceeded.');}
 }
 export function cloudService(config,{request=fetch,newRevision=()=>crypto.randomUUID()}={}){
  if(!config)throw new CloudError(503,'Cloud backup is disabled.');
@@ -49,7 +50,7 @@ export function cloudService(config,{request=fetch,newRevision=()=>crypto.random
   if(!Array.isArray(rows)||rows.length>1)throw new CloudError(502,'Invalid snapshot response.');
   if(!rows.length)return {revision:null,plans:[],updatedAt:null};
   const row=rows[0];if(!uuid.test(row?.revision)||typeof row.updated_at!=='string'||!Number.isFinite(Date.parse(row.updated_at)))throw new CloudError(502,'Invalid snapshot metadata.');
-  return {revision:row.revision,plans:snapshotPayload(row.payload),updatedAt:row.updated_at};
+  const payload=snapshotPayload(row.payload);return Array.isArray(payload)?{revision:row.revision,plans:payload,updatedAt:row.updated_at}:{revision:row.revision,encrypted:payload,updatedAt:row.updated_at};
  }
  return {
   async signIn(email,password){
