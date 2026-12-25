@@ -1,6 +1,7 @@
 import {sharedBudget} from './preview-budget.mjs';
 export {PreviewBudget} from './preview-budget.mjs';
 import {cloudConfig,cloudService,bearer} from '../src/cloud-snapshot.mjs';
+import {readSessionCookies,sessionCookies,clearSessionCookies,withSessionCookies} from './session-cookies.mjs';
 import {verifyAccessToken} from './access-token.mjs';
 import chat from '../api/chat.mjs';
 import cloud from '../api/cloud.mjs';
@@ -42,13 +43,38 @@ export function createWorker(){
   const config=env.LIFE_SUPABASE_ACCESS_ENABLED==='true'&&cloudConfig({...env,VERCEL_ENV:'preview'});
   // Public capability discovery contains no user data or credentials.
   if(config&&url.pathname==='/api/cloud'&&request.method==='GET')return json({configured:true});
+  // Separate opt-in for cookie sessions until browser and concurrency tests pass.
+  const cookieEnabled=Boolean(config)&&env.LIFE_COOKIE_SESSIONS_ENABLED==='true';
+  if(cookieEnabled&&url.pathname==='/api/cloud'&&request.method==='POST'){
+   let input;
+   try{input=await readBounded(request.clone(),route.max);}catch(e){return json({error:e.message},e.status||400);}
+   if(['sessionStart','sessionRestore','sessionEnd'].includes(input?.action)){
+    const budget=await sharedBudget(env,'cloud');
+    if(!budget.allowed)return json({error:'Authentication allowance reached or unavailable.'},budget.status);
+    const service=cloudService(config),cookies=readSessionCookies(request.headers.get('cookie'));
+    try{
+     if(input.action==='sessionEnd'){
+      try{if(cookies.access)await service.signOut(cookies.access);else if(cookies.refresh){const renewed=await service.renewSession(cookies.refresh);await service.signOut(renewed.accessToken);}}
+      catch{return withSessionCookies(json({error:'Local session cleared; remote revocation not confirmed.'},502),clearSessionCookies());}
+      return withSessionCookies(json({signedOut:true}),clearSessionCookies());
+     }
+     if(input.action==='sessionRestore'&&cookies.access){
+      try{const userId=await service.verifyIdentity(cookies.access);return json({authenticated:true,userId});}catch(e){if(e.status!==401)throw e;}
+     }
+     const session=input.action==='sessionStart'?await service.startSession(input.email,input.password):await service.renewSession(cookies.refresh);
+     return withSessionCookies(json({authenticated:true,userId:session.userId}),sessionCookies(session));
+    }catch(e){const status=e.status||502;return json({error:status===401?'Sign-in required.':'Session service unavailable.'},status);}
+   }
+  }
   let supabaseAccess=false;
   let cloudAdmissionUsed=false;
-  if(config&&!operator&&!browserAccess&&request.headers.has('authorization')){
+  const cookieAccess=cookieEnabled&&!request.headers.has('authorization')?readSessionCookies(request.headers.get('cookie')).access:null;
+  const authorization=request.headers.get('authorization')||(cookieAccess?'Bearer '+cookieAccess:null);
+  if(config&&!operator&&!browserAccess&&authorization){
    const admission=await sharedBudget(env,'cloud');
    if(!admission.allowed)return json({error:'Authentication request allowance reached or unavailable.'},admission.status,admission.retryAfter?{'Retry-After':String(admission.retryAfter)}:{});
    cloudAdmissionUsed=true;
-   try{await cloudService(config).verifyIdentity(bearer(request.headers.get('authorization')));supabaseAccess=true;}catch{}
+   try{await cloudService(config).verifyIdentity(bearer(authorization));supabaseAccess=true;}catch{}
   }
   const loginCandidate=Boolean(config)&&url.pathname==='/api/cloud'&&request.method==='POST';
   if(!operator&&!browserAccess&&!supabaseAccess&&!loginCandidate){
@@ -66,6 +92,7 @@ export function createWorker(){
   }
   const headers=Object.fromEntries(request.headers);headers.host=url.host;
   delete headers['x-mokshagna-preview-token'];delete headers['cf-access-jwt-assertion'];delete headers.cookie;
+  if(supabaseAccess&&authorization)headers.authorization=authorization;
   const req={method:request.method,headers,body,query:Object.fromEntries(url.searchParams)};
   let status=200,response;const outputHeaders={};
   const res={setHeader(k,v){outputHeaders[k]=String(v);return this;},status(n){status=n;return this;},json(value){response=json(value,status,outputHeaders);return response;}};
