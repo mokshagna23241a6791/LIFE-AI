@@ -6,3 +6,5 @@ Preview requires GEMINI_API_KEY and GEMINI_MODEL in Vercel. Model configured ini
 Credential rotation: rebuild preview to load updated environment configuration.
 
 Rebuild after correcting GEMINI_API_KEY value in preview.
+
+Isolated preview uses general environment configuration, with no branch-specific key override.
