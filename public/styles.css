@@ -149,3 +149,18 @@ html[data-theme=dark] .main:has(.active-page:not(#page-home)){
 #auth::backdrop{background:linear-gradient(#08071088,#08071099),var(--folds)}
 #auth{border-color:var(--line)}
 .hero h1 em{margin-left:0}
+
+/* Decision workspace: readable responsive inputs and evidence cards. */
+#decision-lab{margin-top:24px;min-width:0;overflow-wrap:anywhere}
+#decision-lab form,#decision-lab fieldset,#decision-lab section{display:grid;gap:14px;min-width:0}
+#decision-lab fieldset{border:1px solid var(--line);border-radius:14px;padding:16px;margin:0}
+#decision-lab legend{font-weight:700;padding:0 8px}
+#decision-lab label{display:grid;gap:7px;min-width:0}
+#decision-lab :is(input,textarea){width:100%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;box-sizing:border-box}
+#decision-lab textarea{resize:vertical}
+#decision-lab button{min-height:44px;white-space:normal}
+#decision-lab progress{width:100%}
+#decision-lab details{border:1px solid var(--line);border-radius:10px;padding:12px}
+#decision-lab summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+#decision-lab .error{overflow-wrap:anywhere}
+@media(max-width:760px){#decision-lab fieldset{padding:10px}#decision-lab :is(input,textarea){font-size:16px}#decision-lab .panel{padding:14px}}
