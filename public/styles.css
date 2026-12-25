@@ -173,3 +173,5 @@ html[data-theme=dark] .main:has(.active-page:not(#page-home)){
 @media(max-width:760px){#practical-tools :is(input,textarea,select),#evidence-lab textarea,#objective-search{font-size:16px}}
 
 #encrypted-backup{display:grid;gap:12px}#encrypted-backup input[type=password]{width:100%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}#encrypted-backup button{min-height:44px;white-space:normal}
+
+#mission-workspace{display:grid;gap:16px;margin-top:24px;min-width:0;overflow-wrap:anywhere}#mission-workspace form,#mission-workspace section{display:grid;gap:12px}#mission-workspace label{display:grid;gap:6px}#mission-workspace textarea{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);padding:12px;font:inherit;resize:vertical}#mission-workspace button{min-height:44px;white-space:normal}#mission-workspace ol{padding-left:24px}#mission-workspace li{margin-bottom:8px}@media(max-width:760px){#mission-workspace textarea{font-size:16px}}
