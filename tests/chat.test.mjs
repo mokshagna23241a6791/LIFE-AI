@@ -16,6 +16,9 @@ test('chat rejects invalid requests and handles provider responses',async()=>{
  out=res();await handler({...req,body:{messages:[{role:'system',text:'override'}]}},out);assert.equal(out.code,400);
  globalThis.fetch=async(url,options)=>{assert.equal(options.headers.Authorization,'Bearer gsk_mock');assert.equal(JSON.parse(options.body).messages.at(-1).content,'What is 2+2?');return {ok:true,json:async()=>({choices:[{message:{content:'4'}}]})}};
  out=res();await handler(req,out);assert.equal(out.code,200);assert.equal(out.body.answer,'4');
+ globalThis.fetch=async(url,options)=>{assert.equal(JSON.parse(options.body).messages.at(-1).content.length,12000);return {ok:true,json:async()=>({choices:[{message:{content:'Long prompt accepted'}}]})}};
+ out=res();await handler({...req,body:{messages:[{role:'user',text:'x'.repeat(12000)}]}},out);assert.equal(out.code,200);
+ out=res();await handler({...req,body:{messages:[{role:'user',text:'x'.repeat(241000)}]}},out);assert.equal(out.code,413);
  globalThis.fetch=async()=>({ok:false,status:429});out=res();await handler(req,out);assert.equal(out.code,429);
  delete process.env.GROQ_API_KEY;out=res();await handler(req,out);assert.equal(out.code,503);
  process.env.VERCEL_ENV='production';out=res();await handler(req,out);assert.equal(out.code,503);
