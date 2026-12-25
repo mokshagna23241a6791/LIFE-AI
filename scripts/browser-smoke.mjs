@@ -55,6 +55,9 @@ try{
  await page.locator('#objective-list').getByText(/Browser guest objective/).waitFor();assert.equal(requests.length,0);pass('local planning and save do not send AI requests');
  await page.getByLabel('Memory type').selectOption('constraint');await page.getByLabel('Project memory entry').fill('Guest-only constraint');await page.getByRole('button',{name:'Save memory'}).click();
  await page.getByText('CONSTRAINT: Guest-only constraint').waitFor();pass('project-scoped memory persists');
+ await page.locator('#objective-search').fill('Guest-only constraint');await page.locator('#objective-list').getByText(/Browser guest objective/).waitFor();pass('search finds saved project memory');
+ await page.locator('#objective-search').fill('no-matching-fixture');await page.locator('#objective-list').getByText('No matching objectives').waitFor();pass('search filters unrelated projects');
+ await page.locator('#objective-search').fill('');await page.locator('#next-action-queue').getByText(/Browser guest objective/).waitFor();pass('next-action queue shows saved project');
  await page.getByLabel('Project evidence, blockers and actual outcomes').fill('Synthetic evidence');await page.getByRole('button',{name:'Save progress evidence'}).click();await page.getByLabel('Project evidence, blockers and actual outcomes').waitFor();assert.equal(await page.getByLabel('Project evidence, blockers and actual outcomes').inputValue(),'Synthetic evidence');pass('execution evidence save');
  await page.locator('#life-chat-launch').click();await page.locator('#life-chat textarea').fill('Guest-only chat draft');await page.locator('#life-chat-close').click();
  await page.locator('#account').click();await page.locator('#switch').click();await page.fill('#username','browserprofile');await page.fill('#password','testpassword1!');await page.locator('#submit-auth').click();
@@ -68,6 +71,13 @@ try{
  await lab.getByRole('spinbutton',{name:'Rating for Affordability (0–10; higher is better)'}).nth(1).fill('5');await lab.getByRole('spinbutton',{name:'Rating for Expected benefit (0–10; higher is better)'}).nth(1).fill('5');
  await lab.getByRole('button',{name:'Compare alternatives'}).click();await lab.getByText(/Highest weighted score.*Option A/).waitFor();pass('decision lab compares alternatives');
  await lab.getByRole('button',{name:'Use in planner'}).first().click();assert.match(await page.locator('#problem').inputValue(),/Selected alternative: Option A/);pass('decision-to-planner handoff');
+ await page.locator('.navigation button[data-page="tools"]').click();
+ const scenario=page.locator('#practical-tools');await scenario.getByRole('button',{name:'Calculate scenario'}).click();await scenario.getByText('Estimated operating profit (₹): 3,000',{exact:true}).waitFor();pass('business scenario displays exact profit');
+ await scenario.getByLabel('Scenario calculator').selectOption('savings');await scenario.getByRole('button',{name:'Calculate scenario'}).click();await scenario.getByText('Months to target: 12',{exact:true}).waitFor();pass('savings target calculation works');
+ await scenario.getByLabel('Scenario calculator').selectOption('study');await scenario.getByRole('button',{name:'Calculate scenario'}).click();await scenario.getByText('Learning hours per topic: 7.2',{exact:true}).waitFor();pass('study time allocation works');
+ const evidence=page.locator('#evidence-lab');await evidence.getByLabel('Document evidence text').fill('[Page 1]\nRevenue increased.\n[Page 2]\nProfit declined.');
+ await evidence.getByLabel('Evidence question').fill('profit');await evidence.getByRole('button',{name:'Find evidence'}).click();
+ await evidence.getByText('E2 · Page 2',{exact:false}).waitFor();await evidence.getByText('Profit declined.',{exact:true}).waitFor();assert.equal(requests.length,0);pass('document evidence lab finds source page without provider requests');
  const word=zipSync({'word/document.xml':strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Browser Word sample</w:t></w:r></w:p></w:body></w:document>')});
  const excel=zipSync({'xl/worksheets/sheet1.xml':strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Browser Excel sample</t></is></c><c r="B1"><v>42</v></c></row></sheetData></worksheet>')});
  const extracted=await page.evaluate(async({pdf,word,excel})=>{
@@ -98,6 +108,9 @@ try{
  await cloud.getByRole('button',{name:'Restore new projects locally'}).click();await cloud.getByText('Restored 1 new projects.').waitFor();pass('cloud restore merges without overwriting duplicate IDs');
  await page.locator('.navigation button[data-page="objectives"]').click();await page.locator('#objective-list').getByText('Cloud-only objective',{exact:true}).waitFor();assert.equal(await page.locator('#objective-list').getByText('Remote duplicate must not overwrite',{exact:true}).count(),0);await page.locator('#objective-list').getByText(/Private profile objective/).waitFor();pass('local objective preserved during cloud restore');
  await page.locator('.nav[data-page="settings"]').click();
+ await cloud.getByRole('button',{name:'Review differences and merge'}).click();
+ await cloud.getByText(/Conflicting: 1/).waitFor();const choice=cloud.locator('#cloud-merge-preview select');await choice.selectOption('local');const savesBefore=cloudCalls.filter(x=>x==='save').length;
+ await cloud.getByRole('button',{name:'Apply reviewed merge locally'}).click();await cloud.getByText(/Merged 2 projects locally/).waitFor();assert.equal(cloudCalls.filter(x=>x==='save').length,savesBefore);pass('reviewed cloud merge preserves local choice without automatic upload');
  await cloud.getByRole('button',{name:'Delete cloud backup'}).click();await cloud.getByText('Cloud backup deleted. Local projects unchanged.').waitFor();assert.equal(cloudSnapshot,null);pass('cloud deletion is independent of local project deletion');
  await cloud.getByRole('button',{name:'Sign out of cloud'}).click();await cloud.getByRole('button',{name:'Sign in to cloud'}).waitFor();pass('cloud sign-out clears UI session');
  await page.setViewportSize({width:390,height:844});await page.locator('#menu').click();await page.locator('.navigation button[data-page="tools"]').click();await page.locator('#decision-lab').getByRole('button',{name:'Compare alternatives'}).waitFor();pass('mobile navigation reaches decision lab');
