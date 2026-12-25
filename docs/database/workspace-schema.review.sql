@@ -6,9 +6,25 @@ create table public.mokshagna_workspace_snapshots (
   revision uuid not null default gen_random_uuid(),
   payload jsonb not null,
   updated_at timestamptz not null default now(),
-  constraint snapshot_array check (jsonb_typeof(payload) = 'array'),
-  constraint snapshot_size check (octet_length(payload::text) <= 1500000),
-  constraint snapshot_count check (jsonb_array_length(payload) <= 100)
+  constraint snapshot_valid check (
+    case jsonb_typeof(payload)
+      when 'array' then jsonb_array_length(payload) <= 100 and octet_length(payload::text) <= 1500000
+      when 'object' then coalesce(
+        payload->>'format' = 'mokshagna-encrypted-backup-v1'
+        and payload->>'kdf' = 'PBKDF2-SHA256'
+        and payload->'iterations' = '600000'::jsonb
+        and payload->>'cipher' = 'AES-256-GCM'
+        and jsonb_typeof(payload->'salt') = 'string'
+        and jsonb_typeof(payload->'iv') = 'string'
+        and jsonb_typeof(payload->'data') = 'string'
+        and length(payload->>'salt') = 24
+        and length(payload->>'iv') = 16
+        and length(payload->>'data') between 24 and 1600024
+        and octet_length(payload::text) <= 1700000
+        and (payload - array['format','kdf','iterations','cipher','salt','iv','data']) = '{}'::jsonb, false)
+      else false
+    end
+  )
 );
 alter table public.mokshagna_workspace_snapshots enable row level security;
 alter table public.mokshagna_workspace_snapshots force row level security;
