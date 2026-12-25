@@ -32,7 +32,9 @@ export function accounts(file){
       const {plans,rev}=body;
       if(!Number.isSafeInteger(rev)||!Array.isArray(plans)||plans.length>100||
         !plans.every(p=>typeof p?.objective==='string'&&p.objective.length<=2400&&
-          typeof p.id==='string'&&typeof p.metric==='string'&&typeof p.domain==='string'&&typeof p.demo==='boolean'&&
+          typeof p.id==='string'&&typeof p.metric==='string'&&p.metric.length<=1000&&typeof p.domain==='string'&&typeof p.demo==='boolean'&&
+          (p.executionNotes===undefined||(typeof p.executionNotes==='string'&&p.executionNotes.length<=20000))&&
+          (p.limitations===undefined||(Array.isArray(p.limitations)&&p.limitations.length<=11&&p.limitations.every(v=>typeof v==='string'&&v.length<=600)))&&
           Array.isArray(p.steps)&&p.steps.length>0&&p.steps.length<=8&&p.steps.every(s=>typeof s==='string'&&s.length<=600)&&
           Array.isArray(p.done)&&p.done.every(i=>Number.isInteger(i)&&i>=0&&i<p.steps.length)))
         return fail(400,'Invalid plans.');
