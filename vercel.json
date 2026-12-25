@@ -28,5 +28,11 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "repair/credential-isolation": false,
+      "development": false
+    }
+  }
 }
