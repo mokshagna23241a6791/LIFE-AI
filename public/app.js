@@ -106,8 +106,6 @@ function resetPreview() {
   $('result-empty').hidden = false;
   $('plan-error').hidden = true;
   $('problem').removeAttribute('aria-invalid');
-  const length = $('problem').value.trim().length;
-  $('char-count').textContent = `${length.toLocaleString('en-IN')} / 2,000`;
   if (!$('generate').disabled) updateLabel();
 }
 function updateLabel() {
@@ -115,8 +113,8 @@ function updateLabel() {
 }
 function readGoal(input, alert) {
   const text = input.value.trim();
-  if (text && text.length <= 2000) return text;
-  alert.textContent = 'Enter 1–2,000 characters after trimming spaces.';
+  if (text) return text;
+  alert.textContent = 'Enter a message.';
   alert.hidden = false;
   input.setAttribute('aria-invalid', 'true');
   input.focus();
