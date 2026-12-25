@@ -7,7 +7,7 @@ export default async function handler(req,res){
  if(!upstream.ok){
  const failure=await upstream.json().catch(()=>({}));
  const reason=failure.error?.details?.find(d=>typeof d.reason==='string')?.reason;
- return res.status(502).json({providerStatus:upstream.status,reason:typeof reason==='string'&&/^[A-Z0-9_]{1,100}$/.test(reason)?reason:'UNKNOWN',keyHasOuterWhitespace:process.env.GEMINI_API_KEY!==process.env.GEMINI_API_KEY.trim()});
+ return res.status(502).json({providerStatus:upstream.status,reason:typeof reason==='string'&&/^[A-Z0-9_]{1,100}$/.test(reason)?reason:'UNKNOWN',keyHasOuterWhitespace:process.env.GEMINI_API_KEY!==process.env.GEMINI_API_KEY.trim(),credentialFormat:/^AQ\.[A-Za-z0-9_-]+$/.test(process.env.GEMINI_API_KEY)?'AQ':/^AIza[A-Za-z0-9_-]+$/.test(process.env.GEMINI_API_KEY)?'AIza':'unrecognized',quoted:/^["']|["']$/.test(process.env.GEMINI_API_KEY)});
  }
  const data=await upstream.json();
  return res.status(200).json({configuredModel:process.env.GEMINI_MODEL,models:(data.models||[]).filter(m=>m.supportedGenerationMethods?.includes('generateContent')).map(m=>m.name)});
