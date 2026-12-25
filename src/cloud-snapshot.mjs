@@ -52,6 +52,15 @@ export function cloudService(config,{request=fetch,newRevision=()=>crypto.random
   return {revision:row.revision,plans:snapshotPayload(row.payload),updatedAt:row.updated_at};
  }
  return {
+  async signIn(email,password){
+   if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email.trim())||typeof password!=='string'||password.length<1||password.length>256)throw new CloudError(400,'Enter a valid email and password.');
+   let session;try{session=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email:email.trim(),password}});}catch(e){if(e.status===429||e.status===502)throw e;throw new CloudError(401,'Unable to sign in. Check your credentials.');}
+   const token=bearer('Bearer '+session?.access_token);
+   await identity(token);
+   // Intentionally discard refresh tokens. The browser must sign in again after expiry.
+   return {accessToken:token};
+  },
+  async signOut(token){await call('/auth/v1/logout?scope=local',{method:'POST',token});return {signedOut:true};},
   async load(token){const id=await identity(token);return result(await call(table+'?'+filter(id)+'&'+select,{token}));},
   async save(token,revision,plans){
    snapshotRevision(revision);const payload=snapshotPayload(plans);
