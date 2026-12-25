@@ -1,4 +1,4 @@
-import {validCheckpoint} from './progress-engine.mjs';
+import {cleanProjects} from './project-data.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,scrypt,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -30,15 +30,9 @@ export function accounts(file){
     }
     if(path==='save'){
       if(!user||user!==body?.name)return fail(401,'Sign in again.');
-      const {plans,rev}=body;
-      if(!Number.isSafeInteger(rev)||!Array.isArray(plans)||plans.length>100||
-        !plans.every(p=>typeof p?.objective==='string'&&p.objective.length<=2400&&
-          typeof p.id==='string'&&typeof p.metric==='string'&&p.metric.length<=1000&&typeof p.domain==='string'&&typeof p.demo==='boolean'&&
-          (p.executionNotes===undefined||(typeof p.executionNotes==='string'&&p.executionNotes.length<=20000))&&
-          (p.limitations===undefined||(Array.isArray(p.limitations)&&p.limitations.length<=11&&p.limitations.every(v=>typeof v==='string'&&v.length<=600)))&&
-          Array.isArray(p.steps)&&p.steps.length>0&&p.steps.length<=8&&p.steps.every(s=>typeof s==='string'&&s.length<=600)&&
-          validCheckpoint(p.checkpoint,p.steps.length)&&Array.isArray(p.done)&&p.done.every(i=>Number.isInteger(i)&&i>=0&&i<p.steps.length)))
-        return fail(400,'Invalid plans.');
+      const {rev}=body;let plans;
+      if(!Number.isSafeInteger(rev))return fail(400,'Invalid revision.');
+      try{plans=cleanProjects(body.plans);}catch{return fail(400,'Invalid plans or storage limit exceeded.');}
       const saved=db.prepare('UPDATE users SET plans=?,rev=rev+1 WHERE name=? AND rev=?').run(JSON.stringify(plans),user,rev);
       return saved.changes?reply(200,{rev:rev+1}):fail(409,'Reload to see the latest version.');
     }
