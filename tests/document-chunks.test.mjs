@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {chunkDocument} from '../src/document-chunks.mjs';
+test('document chunks preserve every character and respect bounds',()=>{const text=('Section one\n'+ 'x'.repeat(900)+'😀\n').repeat(100);const chunks=chunkDocument(text,512);assert.equal(chunks.join(''),text);assert.ok(chunks.every(c=>c.length<=512&&c.length>0));assert.ok(chunks.every(c=>!/[\uD800-\uDBFF]$/.test(c)));});
+test('empty and invalid documents handled safely',()=>{assert.deepEqual(chunkDocument(''),[]);assert.throws(()=>chunkDocument(null));assert.throws(()=>chunkDocument('abc',0));});
