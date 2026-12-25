@@ -1,9 +1,9 @@
 import {createAdmissionGuard} from '../src/request-guard.mjs';
 const guard=createAdmissionGuard({maxConcurrent:2,maxPerMinute:12});
-export default async function handler(req,res){
+export default async function handler(req,res,env=process.env){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
- if(process.env.VERCEL_ENV!=='preview')return res.status(503).json({error:'Preview only'});
- const key=process.env.GROQ_API_KEY,model='whisper-large-v3-turbo';
+ if(env.VERCEL_ENV!=='preview')return res.status(503).json({error:'Preview only'});
+ const key=env.GROQ_API_KEY,model='whisper-large-v3-turbo';
  if(!key||!/^gsk_[A-Za-z0-9_-]+$/.test(key))return res.status(503).json({error:'Voice unavailable'});
  if(req.method==='GET')return res.status(200).json({model,configured:true});
  if(req.method!=='POST')return res.status(405).json({error:'POST required'});
