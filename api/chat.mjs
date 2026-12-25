@@ -4,7 +4,11 @@ export default async function handler(req,res){
  if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:'Missing key'});
  try{
  const upstream=await fetch('https://generativelanguage.googleapis.com/v1beta/models',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY},signal:AbortSignal.timeout(10000)});
- if(!upstream.ok)return res.status(502).json({providerStatus:upstream.status});
+ if(!upstream.ok){
+ const failure=await upstream.json().catch(()=>({}));
+ const reason=failure.error?.details?.find(d=>typeof d.reason==='string')?.reason;
+ return res.status(502).json({providerStatus:upstream.status,reason:typeof reason==='string'&&/^[A-Z0-9_]{1,100}$/.test(reason)?reason:'UNKNOWN',keyHasOuterWhitespace:process.env.GEMINI_API_KEY!==process.env.GEMINI_API_KEY.trim()});
+ }
  const data=await upstream.json();
  return res.status(200).json({configuredModel:process.env.GEMINI_MODEL,models:(data.models||[]).filter(m=>m.supportedGenerationMethods?.includes('generateContent')).map(m=>m.name)});
  }catch{return res.status(502).json({error:'Provider connection failed'});}
