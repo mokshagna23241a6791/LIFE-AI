@@ -44,6 +44,8 @@ export function createWorker(){
   if(config&&url.pathname==='/api/cloud'&&request.method==='GET')return json({configured:true});
   let supabaseAccess=false;
   if(config&&!operator&&!browserAccess&&request.headers.has('authorization')){
+   const admission=await sharedBudget(env,'cloud');
+   if(!admission.allowed)return json({error:'Authentication request allowance reached or unavailable.'},admission.status,admission.retryAfter?{'Retry-After':String(admission.retryAfter)}:{});
    try{await cloudService(config).verifyIdentity(bearer(request.headers.get('authorization')));supabaseAccess=true;}catch{}
   }
   const loginCandidate=Boolean(config)&&url.pathname==='/api/cloud'&&request.method==='POST';
