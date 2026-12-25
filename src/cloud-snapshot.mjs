@@ -43,6 +43,19 @@ export function cloudService(config,{request=fetch,newRevision=()=>crypto.random
   if(!user||!uuid.test(user.id)||user.is_anonymous===true||!user.email_confirmed_at)throw new CloudError(403,'A verified email account is required.');
   return user.id;
  }
+ // Server-only session primitives; never serialize these results to a browser.
+ function validRefresh(value){return typeof value==='string'&&/^[A-Za-z0-9_-]{8,2048}$/.test(value);}
+ function sessionResult(session,token,userId){
+  if(!validRefresh(session?.refresh_token)||!Number.isSafeInteger(session?.expires_in)||session.expires_in<1||session.expires_in>86400)throw new CloudError(502,'Invalid cloud session.');
+  return {accessToken:token,refreshToken:session.refresh_token,expiresIn:session.expires_in,userId};
+ }
+ async function passwordSession(email,password){
+   if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email.trim())||typeof password!=='string'||password.length<1||password.length>256)throw new CloudError(400,'Enter a valid email and password.');
+   let session;try{session=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email:email.trim(),password}});}catch(e){if(e.status===429||e.status===502)throw e;throw new CloudError(401,'Unable to sign in. Check your credentials.');}
+   const token=bearer('Bearer '+session?.access_token);
+   return {session,token,userId:await identity(token)};
+ }
+
  const table='/rest/v1/mokshagna_workspace_snapshots';
  const filter=id=>'user_id=eq.'+id;
  const select='select=revision,payload,updated_at';
@@ -54,13 +67,15 @@ export function cloudService(config,{request=fetch,newRevision=()=>crypto.random
  }
  return {
   async verifyIdentity(token){return identity(bearer('Bearer '+token));},
-  async signIn(email,password){
-   if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email.trim())||typeof password!=='string'||password.length<1||password.length>256)throw new CloudError(400,'Enter a valid email and password.');
-   let session;try{session=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email:email.trim(),password}});}catch(e){if(e.status===429||e.status===502)throw e;throw new CloudError(401,'Unable to sign in. Check your credentials.');}
+  async signIn(email,password){const {token}=await passwordSession(email,password);return {accessToken:token};},
+  async startSession(email,password){const {session,token,userId}=await passwordSession(email,password);return sessionResult(session,token,userId);},
+  async renewSession(refreshToken){
+   if(!validRefresh(refreshToken))throw new CloudError(401,'Cloud sign-in required.');
+   let session;
+   try{session=await call('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:refreshToken}});}
+   catch(e){if(e.status===429||e.status===502)throw e;throw new CloudError(401,'Cloud sign-in expired.');}
    const token=bearer('Bearer '+session?.access_token);
-   await identity(token);
-   // Intentionally discard refresh tokens. The browser must sign in again after expiry.
-   return {accessToken:token};
+   return sessionResult(session,token,await identity(token));
   },
   async signOut(token){await call('/auth/v1/logout?scope=local',{method:'POST',token});return {signedOut:true};},
   async load(token){const id=await identity(token);return result(await call(table+'?'+filter(id)+'&'+select,{token}));},
