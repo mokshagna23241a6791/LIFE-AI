@@ -2,12 +2,14 @@ import {readFileSync,writeFileSync,mkdirSync,cpSync} from 'node:fs';
 const read=file=>readFileSync(file,'utf8');
 const data=(file,type)=>'data:'+type+';base64,'+readFileSync('public/'+file).toString('base64');
 const css=read('public/styles.css').replace(/url\(\/(media\/[^)]+\.woff2)\)/g,(_,file)=>'url('+data(file,'font/woff2')+')');
-const js=[read('src/workflow.mjs'),read('src/browser-profile.js'),read('src/progress-engine.mjs').replaceAll('export function','function'),read('src/project-data.mjs').replace(/^import[^\n]*\n/,'').replaceAll('export function','function'),read('public/app.js').replace(/^import[^\n]*\n/gm,'')].join('\n');
+const js=[read('src/workflow.mjs'),read('src/browser-profile.js'),read('src/progress-engine.mjs').replaceAll('export function','function'),read('src/project-data.mjs').replace(/^import[^\n]*\n/,'').replaceAll('export function','function'),read('src/practical-tools.mjs').replaceAll('export function','function'),read('src/workspace-merge.mjs').replace(/^import[^\n]*\n/,'').replaceAll('export function','function'),read('public/app.js').replace(/^import[^\n]*\n/gm,'')].join('\n');
 const html=read('public/index.html')
   .replaceAll('/mark.svg',data('mark.svg','image/svg+xml'))
   .replace('<link rel="stylesheet" href="/styles.css">',()=>'<style>'+css+'</style>')
   .replace('<script type="module" src="/app.js"></script>',()=>'<script type="module">'+js+'</script>')
   .replace('<script type="module" src="/decision-lab.js"></script>',()=>'<script type="module">'+read('src/decision-engine.mjs').replaceAll('export function','function')+'\n'+read('public/decision-lab.js').replace(/^import[^\n]*\n/,'')+'</script>')
+  .replace('<script type="module" src="/practical-tools.js"></script>',()=>'<script type="module">'+read('src/practical-tools.mjs').replaceAll('export function','function')+'\n'+read('public/practical-tools.js').replace(/^import[^\n]*\n/,'')+'</script>')
+  .replace('<script type="module" src="/evidence-lab.js"></script>',()=>'<script type="module">'+read('src/evidence-engine.mjs').replaceAll('export function','function')+'\n'+read('public/evidence-lab.js').replace(/^import[^\n]*\n/,'')+'</script>')
   .replace('Guest plans stay in this browser. Account plans stay on this server. Use demo credentials only.', 'Device profiles are separate from server accounts. Create one here first. Refresh locks it. Clearing browser data removes it.')
   .replace('Welcome back','Device sign-in')
   .replace('Local demo · No external actions','On this device · No login required');
