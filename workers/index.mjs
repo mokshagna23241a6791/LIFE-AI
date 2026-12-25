@@ -1,3 +1,4 @@
+import {verifyAccessToken} from './access-token.mjs';
 import chat from '../api/chat.mjs';
 import cloud from '../api/cloud.mjs';
 import transcribe from '../api/transcribe.mjs';
@@ -29,9 +30,10 @@ export function createWorker(){
    return env.ASSETS.fetch(request);
   }
   if(!['GET','POST'].includes(request.method))return json({error:'Method not allowed.'},405);
-  // Default is local-only. A separate operator secret enables manual synthetic API checks.
-  // Never embed this secret in the browser. Browser-based live AI requires a later Access integration.
-  if(env.LIFE_CF_OPERATOR_PREVIEW!=='true'||!await sameSecret(request.headers.get('x-mokshagna-preview-token'),env.LIFE_CF_PREVIEW_TOKEN)){
+  // Live routes require an operator secret or a verified Access application token.
+  const operator=env.LIFE_CF_OPERATOR_PREVIEW==='true'&&await sameSecret(request.headers.get('x-mokshagna-preview-token'),env.LIFE_CF_PREVIEW_TOKEN);
+  const browserAccess=!operator&&await verifyAccessToken(request.headers.get('cf-access-jwt-assertion'),env);
+  if(!operator&&!browserAccess){
    if(request.method==='GET')return json({configured:false,hosting:'cloudflare',mode:'local-only'});
    return json({error:'Protected live preview is not enabled. Local tools remain available.'},503);
   }
@@ -43,7 +45,7 @@ export function createWorker(){
    try{body=await readBounded(request,route.max);}catch(e){return json({error:e.status?e.message:'Unable to read request.'},e.status||400);}
   }
   const headers=Object.fromEntries(request.headers);headers.host=url.host;
-  delete headers['x-mokshagna-preview-token'];
+  delete headers['x-mokshagna-preview-token'];delete headers['cf-access-jwt-assertion'];delete headers.cookie;
   const req={method:request.method,headers,body,query:Object.fromEntries(url.searchParams)};
   let status=200,response;const outputHeaders={};
   const res={setHeader(k,v){outputHeaders[k]=String(v);return this;},status(n){status=n;return this;},json(value){response=json(value,status,outputHeaders);return response;}};
