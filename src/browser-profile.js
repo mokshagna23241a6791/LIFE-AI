@@ -6,13 +6,14 @@ function portableBackend() {
   async function save(plans) {
     if(!active)throw Error('Sign in before saving.');
     plans=cleanProjects(plans);
-    const {id,key,salt,previous} = active;
+    const profile=active;
+    const {id,key,salt,previous} = profile;
     const iv = bytes(12);
     const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encoder.encode(JSON.stringify(plans)));
-    if(localStorage.getItem(id)!==previous)throw Error('Profile changed. Reopen it first.');
+    if(active!==profile||localStorage.getItem(id)!==previous)throw Error('Profile changed. Reopen it first.');
     const stored=JSON.stringify({salt:[...salt],iv:[...iv],data:[...new Uint8Array(encrypted)]});
     localStorage.setItem(id,stored);
-    active.previous=stored;
+    profile.previous=stored;
     return {rev:0};
   }
   return async (path,body)=>{
