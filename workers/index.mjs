@@ -1,5 +1,6 @@
 import {sharedBudget} from './preview-budget.mjs';
 export {PreviewBudget} from './preview-budget.mjs';
+import {cloudConfig,cloudService,bearer} from '../src/cloud-snapshot.mjs';
 import {verifyAccessToken} from './access-token.mjs';
 import chat from '../api/chat.mjs';
 import cloud from '../api/cloud.mjs';
@@ -35,7 +36,13 @@ export function createWorker(){
   // Live routes require an operator secret or a verified Access application token.
   const operator=env.LIFE_CF_OPERATOR_PREVIEW==='true'&&await sameSecret(request.headers.get('x-mokshagna-preview-token'),env.LIFE_CF_PREVIEW_TOKEN);
   const browserAccess=!operator&&await verifyAccessToken(request.headers.get('cf-access-jwt-assertion'),env);
-  if(!operator&&!browserAccess){
+  const config=env.LIFE_SUPABASE_ACCESS_ENABLED==='true'&&cloudConfig({...env,VERCEL_ENV:'preview'});
+  let supabaseAccess=false;
+  if(config&&!operator&&!browserAccess&&request.headers.has('authorization')){
+   try{await cloudService(config).verifyIdentity(bearer(request.headers.get('authorization')));supabaseAccess=true;}catch{}
+  }
+  const loginCandidate=Boolean(config)&&url.pathname==='/api/cloud'&&request.method==='POST';
+  if(!operator&&!browserAccess&&!supabaseAccess&&!loginCandidate){
    if(request.method==='GET')return json({configured:false,hosting:'cloudflare',mode:'local-only'});
    return json({error:'Protected live preview is not enabled. Local tools remain available.'},503);
   }
@@ -46,6 +53,7 @@ export function createWorker(){
    if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return json({error:'JSON required.'},415);
    try{body=await readBounded(request,route.max);}catch(e){return json({error:e.status?e.message:'Unable to read request.'},e.status||400);}
   }
+  if(!operator&&!browserAccess&&!supabaseAccess&&(!loginCandidate||body?.action!=='signin'))return json({error:'Sign-in required.'},401);
   if(request.method==='POST'){
    const budget=await sharedBudget(env,url.pathname==='/api/cloud'?'cloud':'provider');
    if(!budget.allowed)return json({error:budget.status===429?'Shared preview request allowance reached. Retry later.':'Shared request protection unavailable.'},budget.status,budget.retryAfter?{'Retry-After':String(budget.retryAfter)}:{});
