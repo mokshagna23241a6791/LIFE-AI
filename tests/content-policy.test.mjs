@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {buildContentPolicy,securePortableHtml} from '../scripts/content-policy.mjs';
+const html='<html><head></head><body><script>const x=1;</script></body></html>';
+test('policy includes exact bundled script digest',()=>assert.ok(buildContentPolicy(html).includes("'sha256-"+createHash('sha256').update('const x=1;').digest('base64')+"'")));
+test('policy rejects arbitrary unsafe inline scripts',()=>assert.doesNotMatch(buildContentPolicy(html),/script-src[^;]*'unsafe-inline'/));
+test('policy forbids remote connections',()=>assert.match(buildContentPolicy(html),/connect-src 'self';/));
+test('policy denies objects and external form actions',()=>{assert.match(buildContentPolicy(html),/object-src 'none'/);assert.match(buildContentPolicy(html),/form-action 'self'/);});
+test('meta policy precedes first script',()=>assert.ok(securePortableHtml(html).indexOf('Content-Security-Policy')<securePortableHtml(html).indexOf('<script>')));
+test('duplicate CSP refused',()=>assert.throws(()=>securePortableHtml(securePortableHtml(html))));
+test('missing bundled scripts refused',()=>assert.throws(()=>buildContentPolicy('<head></head>')));
+test('unexpected external scripts refused',()=>assert.throws(()=>buildContentPolicy('<head><script src="/x.js"></script></head>')));
+test('inline event handlers refused',()=>assert.throws(()=>buildContentPolicy(html.replace('<body>','<body onclick="run()">'))));
+test('identical scripts share one digest',()=>assert.equal((buildContentPolicy(html.replace('</body>','<script>const x=1;</script></body>')).match(/sha256-/g)||[]).length,1));
