@@ -14,10 +14,15 @@ export async function encryptBackup(plans,password){
  const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(backupFormat)},key,payload));
  return {format:backupFormat,kdf:'PBKDF2-SHA256',iterations,cipher:'AES-256-GCM',salt:encode64(salt),iv:encode64(iv),data:encode64(ciphertext)};
 }
-export async function decryptBackup(value,password){
- if(!value||value.format!==backupFormat||value.kdf!=='PBKDF2-SHA256'||value.iterations!==iterations||value.cipher!=='AES-256-GCM')throw Error('Unsupported encrypted backup format.');
+export function cleanEncryptedEnvelope(value){
+ if(!value||typeof value!=='object'||Array.isArray(value)||value.format!==backupFormat||value.kdf!=='PBKDF2-SHA256'||value.iterations!==iterations||value.cipher!=='AES-256-GCM')throw Error('Unsupported encrypted backup format.');
  const salt=decode64(value.salt,16),iv=decode64(value.iv,12),data=decode64(value.data,1200016);
  if(salt.length!==16||iv.length!==12||data.length<16)throw Error('Invalid encrypted backup.');
+ return {format:backupFormat,kdf:'PBKDF2-SHA256',iterations,cipher:'AES-256-GCM',salt:value.salt,iv:value.iv,data:value.data};
+}
+export async function decryptBackup(value,password){
+ const envelope=cleanEncryptedEnvelope(value);
+ const salt=decode64(envelope.salt,16),iv=decode64(envelope.iv,12),data=decode64(envelope.data,1200016);
  const key=await backupKey(password,salt);
  let plain;try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(backupFormat)},key,data);}catch{throw Error('Incorrect passphrase or damaged backup.');}
  return cleanProjects(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain)));
