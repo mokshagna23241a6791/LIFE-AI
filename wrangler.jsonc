@@ -18,5 +18,21 @@
     "LIFE_CF_OPERATOR_PREVIEW": "false",
     "LIFE_CLOUD_ENABLED": "false",
     "LIFE_CF_ACCESS_ENABLED": "false"
-  }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PREVIEW_BUDGET",
+        "class_name": "PreviewBudget"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "PreviewBudget"
+      ]
+    }
+  ]
 }
