@@ -1,3 +1,4 @@
+import {securePortableHtml} from './content-policy.mjs';
 import {readFileSync,writeFileSync,mkdirSync,cpSync} from 'node:fs';
 const read=file=>readFileSync(file,'utf8');
 const data=(file,type)=>'data:'+type+';base64,'+readFileSync('public/'+file).toString('base64');
@@ -22,7 +23,7 @@ for(const folder of ['cmaps','standard_fonts','wasm'])cpSync('node_modules/pdfjs
 cpSync('node_modules/pdfjs-dist/LICENSE','dist/vendor/PDFJS-LICENSE.txt');
 cpSync('node_modules/fflate/esm/browser.js','dist/vendor/fflate.mjs');
 cpSync('node_modules/fflate/LICENSE','dist/vendor/FFLATE-LICENSE.txt');
-writeFileSync('dist/index.html',html.replace('</body>',()=>'<script>'+read('src/document-chunks.mjs').replace('export function chunkDocument','function chunkDocument')+'\nwindow.lifeChunkDocument=chunkDocument;</script>'+read('public/assistant-panel.html')+'</body>'));
+writeFileSync('dist/index.html',securePortableHtml(html.replace('</body>',()=>'<script>'+read('src/document-chunks.mjs').replace('export function chunkDocument','function chunkDocument')+'\nwindow.lifeChunkDocument=chunkDocument;</script>'+read('public/assistant-panel.html')+'</body>').replace(/<link\b[^>]*href="https:\/\/fonts\.googleapis\.com\/[^">]*"[^>]*>/gi,'')));
 
 // Validate every emitted inline script, including combined portable modules.
 import {spawnSync} from 'node:child_process';
