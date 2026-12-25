@@ -1,3 +1,4 @@
+import {encryptBackup,decryptBackup} from '/src/encrypted-backup.mjs';
 import {objectiveSearch,nextActionQueue} from '/src/practical-tools.mjs';
 import {compareWorkspaces,mergeWorkspaces} from '/src/workspace-merge.mjs';
 import {validProject,cleanProject,cleanProjects,importBackup,projectContext} from '/src/project-data.mjs';
@@ -237,3 +238,18 @@ async function mountCloudBackup(){
  status.textContent='Cloud backup available. Sign in to a verified account.';render();
 }
 mountCloudBackup();
+
+function mountEncryptedBackup(){
+ const parent=$('page-settings')?.querySelector('.settings-stack');if(!parent)return;
+ const panel=el('article','panel privacy-panel');panel.id='encrypted-backup';panel.append(el('h2','','Encrypted local backup'),el('p','','Protect a portable copy of your projects with a separate passphrase. Keep it safe; there is no passphrase recovery. This does not encrypt existing cloud backups.'));
+ const pass=el('input');pass.type='password';pass.minLength=12;pass.maxLength=256;pass.autocomplete='new-password';pass.setAttribute('aria-label','Backup passphrase');pass.placeholder='Choose a strong passphrase';
+ const download=el('button','secondary','Download encrypted backup'),restore=el('button','secondary','Restore encrypted backup');download.type=restore.type='button';
+ const picker=el('input');picker.type='file';picker.accept='.json';picker.hidden=true;const status=el('p');status.setAttribute('role','status');panel.append(pass,download,restore,picker,status);parent.append(panel);
+ let busy=false,generation=0;
+ function render(){download.disabled=restore.disabled=busy;pass.disabled=busy;}
+ async function run(work){if(busy)return;const password=pass.value;pass.value='';if(password.length<12){status.textContent='Enter a passphrase of at least 12 characters.';return;}busy=true;const gen=generation;render();status.textContent='Processing locally…';const current=()=>gen===generation;try{await work(password,current);}catch(e){if(current())status.textContent=e.message;}finally{if(current()){busy=false;render();}}}
+ download.onclick=()=>{if(!confirm('Create an encrypted backup of all projects in this workspace? Keep your passphrase separately.'))return;run(async(password,current)=>{const data=await encryptBackup(objectives,password);if(!current())return;const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),a=el('a');a.href=url;a.download='mokshagna-encrypted-backup.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='Encrypted backup prepared.';});};
+ restore.onclick=()=>picker.click();picker.onchange=()=>{const f=picker.files?.[0];picker.value='';if(!f)return;run(async(password,current)=>{if(f.size>1700000)throw Error('Encrypted backup exceeds capacity.');const plans=await decryptBackup(JSON.parse(await f.text()),password);if(!current())return;const result=importBackup({version:1,objectives:plans},objectives);if(!result.added){status.textContent='No new projects; existing IDs preserved.';return;}if(confirm('Restore '+result.added+' new projects? Existing project IDs will not be overwritten.')&&current()&&await persist(result.plans))status.textContent='Restored '+result.added+' new projects.';else if(current())status.textContent='Restore not applied.';});};
+ window.addEventListener('life-workspace-change',()=>{generation++;busy=false;pass.value='';picker.value='';status.textContent='Workspace changed. Backup controls reset.';render();});
+}
+mountEncryptedBackup();
