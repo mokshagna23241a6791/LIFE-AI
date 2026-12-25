@@ -4,11 +4,27 @@ import {readFile} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {zipSync,strToU8} from 'fflate';
-const base=resolve('dist'),requests=[];
+const base=resolve('dist'),requests=[],cloudCalls=[];
+let cloudSnapshot=null,cloudRevision=0;
 const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.jpg':'image/jpeg','.svg':'image/svg+xml','.wasm':'application/wasm'};
 const server=createServer(async(req,res)=>{
  try{
   const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/api/cloud'){
+   res.setHeader('Content-Type','application/json');
+   if(req.method==='GET')return res.end(JSON.stringify({configured:true}));
+   let body='';for await(const part of req)body+=part;
+   const value=JSON.parse(body);cloudCalls.push(value.action);
+   const respond=(obj,status=200)=>{res.statusCode=status;res.end(JSON.stringify(obj));};
+   if(value.action==='signin')return respond({accessToken:'synthetic.jwt.fixture'});
+   if(req.headers.authorization!=='Bearer synthetic.jwt.fixture')return respond({error:'Sign-in required'},401);
+   if(value.action==='signout')return respond({signedOut:true});
+   if(value.action==='load')return respond(cloudSnapshot??{revision:null,plans:[],updatedAt:null});
+   if(value.revision!==(cloudSnapshot?.revision??null))return respond({error:'Cloud snapshot changed. Reload before saving.'},409);
+   if(value.action==='save'){cloudSnapshot={revision:'revision-'+(++cloudRevision),plans:value.plans,updatedAt:'2026-12-25T00:00:00.000Z'};return respond(cloudSnapshot);}
+   if(value.action==='delete'){cloudSnapshot=null;return respond({deleted:true});}
+   return respond({error:'Invalid action'},400);
+  }
   if(path==='/api/chat'){
    res.setHeader('Content-Type','application/json');
    if(req.method==='GET')return res.end(JSON.stringify({configured:true,provider:'test double'}));
@@ -65,6 +81,25 @@ try{
  assert.match(extracted['sample.xlsx'],/Browser Excel sample/);assert.match(extracted['sample.xlsx'],/42/);pass('XLSX cell extraction in Chromium');
  await page.locator('#life-chat-launch').click();await page.locator('#life-file-input').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('Local attachment fixture')});await page.waitForFunction(()=>document.querySelector('#life-chat textarea').value.includes('Local attachment fixture'));assert.equal(requests.length,0);pass('attachment stays local until explicit send');
  await page.locator('#life-chat form button[type=submit]').click();await page.locator('#life-chat-log').getByText('Synthetic answer for browser verification.').waitFor();assert.equal(requests.length,1);assert.match(requests[0].messages.at(-1).text,/Local attachment fixture/);pass('editable attachment sent only on user submit');
- await page.locator('#life-chat-close').click();await page.setViewportSize({width:390,height:844});await page.locator('#menu').click();await page.locator('.navigation button[data-page="tools"]').click();await page.locator('#decision-lab').getByRole('button',{name:'Compare alternatives'}).waitFor();pass('mobile navigation reaches decision lab');
+ await page.locator('#life-chat-close').click();
+ await page.locator('.nav[data-page="settings"]').click();
+ const cloud=page.locator('#cloud-backup');
+ await cloud.getByRole('button',{name:'Sign in to cloud'}).waitFor();
+ assert.equal(cloudCalls.length,0);pass('cloud controls do not upload automatically');
+ await cloud.getByLabel('Cloud email').fill('fixture@example.test');await cloud.getByLabel('Cloud password').fill('synthetic-password');await cloud.getByRole('button',{name:'Sign in to cloud'}).click();
+ await cloud.getByRole('button',{name:'Load cloud backup'}).waitFor();
+ assert.equal(await cloud.getByLabel('Cloud password').inputValue(),'');assert.ok(await cloud.getByRole('button',{name:'Back up current workspace'}).isDisabled());pass('cloud sign-in clears password and requires snapshot load');
+ assert.equal(await page.evaluate(()=>Object.values(localStorage).some(v=>v.includes('synthetic.jwt.fixture'))),false);pass('cloud token is not stored in localStorage');
+ await cloud.getByRole('button',{name:'Load cloud backup'}).click();await cloud.getByText('No cloud backup exists yet.').waitFor();pass('cloud empty snapshot loads explicitly');
+ await cloud.getByRole('button',{name:'Back up current workspace'}).click();await cloud.getByText('Cloud backup saved: 1 projects.').waitFor();assert.equal(cloudSnapshot.plans.length,1);assert.match(cloudSnapshot.plans[0].objective,/Private profile objective/);pass('cloud backup sends only active workspace');
+ cloudSnapshot={...cloudSnapshot,revision:'external-change',plans:[{...cloudSnapshot.plans[0],objective:'Remote duplicate must not overwrite'},{id:'remote-fixture',objective:'Cloud-only objective',domain:'general',metric:'One result',demo:true,steps:['Test'],done:[]}]};
+ await cloud.getByRole('button',{name:'Back up current workspace'}).click();await cloud.getByText('Cloud snapshot changed. Reload before saving.').waitFor();assert.ok(await cloud.getByRole('button',{name:'Back up current workspace'}).isDisabled());pass('cloud conflict requires reload');
+ await cloud.getByRole('button',{name:'Load cloud backup'}).click();await cloud.getByText(/Cloud backup loaded: 2 projects/).waitFor();
+ await cloud.getByRole('button',{name:'Restore new projects locally'}).click();await cloud.getByText('Restored 1 new projects.').waitFor();pass('cloud restore merges without overwriting duplicate IDs');
+ await page.locator('.navigation button[data-page="objectives"]').click();await page.locator('#objective-list').getByText('Cloud-only objective',{exact:true}).waitFor();assert.equal(await page.locator('#objective-list').getByText('Remote duplicate must not overwrite',{exact:true}).count(),0);await page.locator('#objective-list').getByText(/Private profile objective/).waitFor();pass('local objective preserved during cloud restore');
+ await page.locator('.nav[data-page="settings"]').click();
+ await cloud.getByRole('button',{name:'Delete cloud backup'}).click();await cloud.getByText('Cloud backup deleted. Local projects unchanged.').waitFor();assert.equal(cloudSnapshot,null);pass('cloud deletion is independent of local project deletion');
+ await cloud.getByRole('button',{name:'Sign out of cloud'}).click();await cloud.getByRole('button',{name:'Sign in to cloud'}).waitFor();pass('cloud sign-out clears UI session');
+ await page.setViewportSize({width:390,height:844});await page.locator('#menu').click();await page.locator('.navigation button[data-page="tools"]').click();await page.locator('#decision-lab').getByRole('button',{name:'Compare alternatives'}).waitFor();pass('mobile navigation reaches decision lab');
  assert.deepEqual(errors,[]);pass('no uncaught browser errors during smoke checks');console.log('BROWSER CHECKS PASSED:',checks);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
