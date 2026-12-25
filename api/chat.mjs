@@ -11,7 +11,12 @@ export default async function handler(req,res){
  if(!Array.isArray(messages)||messages.length<1||messages.length>12||messages.some(m=>!m||!['user','assistant'].includes(m.role)||typeof m.text!=='string'||!m.text.trim()||m.text.length>4000)||messages.at(-1).role!=='user') return res.status(400).json({error:'Invalid conversation'});
  try{
  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(25000),body:JSON.stringify({systemInstruction:{parts:[{text:'You are LIFE AI, a general assistant and personal planning helper. Answer the actual question. Explain clearly. Do not claim to have browsed, accessed personal records or executed actions. Be transparent about uncertainty.'}]},contents:messages.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.text}]})),generationConfig:{maxOutputTokens:2048}})});
- if(!response.ok)return res.status(response.status===429?429:502).json({error:response.status===429?'AI quota reached':'AI provider request failed'});
+ if(!response.ok){
+ const code=response.status;
+ const messages={400:'Gemini rejected the request or API key (400)',401:'Gemini authentication failed (401)',403:'Gemini access denied (403)',404:'Configured Gemini model unavailable (404)',429:'Gemini quota reached (429)',503:'Gemini temporarily unavailable (503)'};
+ console.warn('Gemini upstream HTTP status',code);
+ return res.status(code===429?429:502).json({error:messages[code]||'Gemini provider error ('+code+')'});
+ }
  const data=await response.json();
  const answer=data.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('').trim();
  if(!answer)return res.status(502).json({error:'No AI answer returned'});
