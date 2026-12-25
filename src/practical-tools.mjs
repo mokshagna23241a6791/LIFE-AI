@@ -33,5 +33,5 @@ export function objectiveSearch(projects,query){
 }
 export function nextActionQueue(projects){
  if(!Array.isArray(projects)||projects.length>100)throw Error('Invalid projects.');
- return projects.flatMap(p=>{const done=new Set(p.done),blocked=new Set(p.checkpoint?.blockedSteps??[]);const index=p.steps.findIndex((_,i)=>!done.has(i)&&!blocked.has(i));return index<0?[]:[{id:p.id,objective:p.objective,action:p.steps[index],index}];});
+ return projects.flatMap(p=>{const done=new Set(p.done),blocked=new Set(p.checkpoint?.blockedSteps??[]);const index=p.steps.findIndex((_,i)=>!done.has(i));return index<0?[]:[{id:p.id,objective:p.objective,action:blocked.has(index)?'Resolve blocker before continuing: '+p.steps[index]:p.steps[index],index}];});
 }
