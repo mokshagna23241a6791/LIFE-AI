@@ -1,0 +1,21 @@
+<style>
+#life-chat-launch{position:fixed;bottom:24px;right:24px;z-index:9999;border:0;border-radius:30px;background:#172c43;color:white;padding:14px 22px;font:inherit;cursor:pointer;box-shadow:0 8px 30px #0003}
+#life-chat{position:fixed;inset:auto 16px 80px auto;width:min(440px,calc(100vw - 32px));height:min(620px,75dvh);z-index:9999;background:#fff;color:#172c43;border:1px solid #ccd4df;border-radius:20px;box-shadow:0 16px 60px #0003;padding:16px;display:flex;flex-direction:column;gap:12px;font:15px system-ui}
+#life-chat[hidden]{display:none}#life-chat header,#life-chat form{display:flex;gap:8px;align-items:center}#life-chat header strong{flex:1}#life-chat-log{flex:1;overflow:auto;min-height:0;white-space:pre-wrap;overflow-wrap:anywhere}#life-chat-log p{padding:10px;border-radius:12px;background:#f0f3f7;margin:8px 0}#life-chat-log p[data-role=user]{background:#dce8f5;margin-left:24px}#life-chat textarea{flex:1;min-width:0;resize:vertical;font:inherit;padding:8px;color:#172c43;background:white}#life-chat button{font:inherit;padding:8px;border-radius:8px;cursor:pointer}
+</style>
+<button id="life-chat-launch" type="button" aria-expanded="false">Ask LIFE AI</button>
+<section id="life-chat" hidden aria-label="LIFE AI conversation">
+<header><strong>LIFE AI · Assistant preview</strong><button id="life-chat-clear" type="button">New chat</button><button id="life-chat-close" type="button" aria-label="Close chat">×</button></header>
+<div id="life-chat-log" role="log" aria-live="polite"></div>
+<div id="life-chat-status" role="status">Ask a question or request a plan.</div>
+<form><textarea aria-label="Your message" maxlength="4000" rows="2" required placeholder="Ask anything…"></textarea><button type="submit">Send</button></form>
+</section>
+<script type="module">
+const panel=document.querySelector('#life-chat'),launch=document.querySelector('#life-chat-launch'),log=document.querySelector('#life-chat-log'),status=document.querySelector('#life-chat-status'),form=panel.querySelector('form'),input=form.querySelector('textarea'),send=form.querySelector('button'),clear=document.querySelector('#life-chat-clear');
+let history=[],busy=false;
+function show(open){panel.hidden=!open;launch.setAttribute('aria-expanded',String(open));if(open)input.focus();}
+launch.onclick=()=>show(panel.hidden);document.querySelector('#life-chat-close').onclick=()=>show(false);
+clear.onclick=()=>{if(busy)return;history=[];log.replaceChildren();status.textContent='New conversation';};
+function add(role,text){const p=document.createElement('p');p.dataset.role=role;p.textContent=(role==='user'?'You: ':'LIFE AI: ')+text;log.append(p);while(log.children.length>40)log.firstElementChild.remove();log.scrollTop=log.scrollHeight;}
+form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text||busy)return;busy=true;send.disabled=clear.disabled=true;input.value='';add('user',text);status.textContent='Thinking…';const messages=[...history.slice(-10),{role:'user',text}];try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages}),signal:AbortSignal.timeout(35000)});const data=await response.json();if(!response.ok||typeof data.answer!=='string')throw Error(data.error||'AI unavailable');add('assistant',data.answer);history=[...messages,{role:'assistant',text:data.answer.slice(0,4000)}].slice(-10);status.textContent='Ready';}catch(err){status.textContent=err.message;input.value=text;}finally{busy=false;send.disabled=clear.disabled=false;}};
+</script>
