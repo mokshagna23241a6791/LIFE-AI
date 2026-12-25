@@ -36,5 +36,14 @@
         "PreviewBudget"
       ]
     }
-  ]
+  ],
+  "previews": {
+    "vars": {
+      "LIFE_CF_OPERATOR_PREVIEW": "false",
+      "LIFE_CLOUD_ENABLED": "false",
+      "LIFE_CF_ACCESS_ENABLED": "false",
+      "LIFE_SUPABASE_ACCESS_ENABLED": "false",
+      "LIFE_COOKIE_SESSIONS_ENABLED": "false"
+    }
+  }
 }

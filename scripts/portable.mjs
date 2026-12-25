@@ -11,6 +11,7 @@ const html=read('public/index.html')
   .replace('<script type="module" src="/decision-lab.js"></script>',()=>'<script type="module">'+read('src/decision-engine.mjs').replaceAll('export function','function')+'\n'+read('public/decision-lab.js').replace(/^import[^\n]*\n/,'')+'</script>')
   .replace('<script type="module" src="/practical-tools.js"></script>',()=>'<script type="module">'+read('src/practical-tools.mjs').replaceAll('export function','function')+'\n'+read('public/practical-tools.js').replace(/^import[^\n]*\n/,'')+'</script>')
   .replace('<script type="module" src="/evidence-lab.js"></script>',()=>'<script type="module">'+read('src/evidence-engine.mjs').replaceAll('export function','function')+'\n'+read('public/evidence-lab.js').replace(/^import[^\n]*\n/,'')+'</script>')
+  .replace('<script type="module" src="/wave-bg.js"></script>',()=>'<script type="module">'+read('public/wave-bg.js')+'</script>')
   .replace('Guest plans stay in this browser. Account plans stay on this server. Use demo credentials only.', 'Device profiles are separate from server accounts. Create one here first. Refresh locks it. Clearing browser data removes it.')
   .replace('Welcome back','Device sign-in')
   .replace('Local demo · No external actions','On this device · No login required');

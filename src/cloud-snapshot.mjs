@@ -50,8 +50,8 @@ export function cloudService(config,{request=fetch,newRevision=()=>crypto.random
   return {accessToken:token,refreshToken:session.refresh_token,expiresIn:session.expires_in,userId};
  }
  async function passwordSession(email,password){
-   if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email.trim())||typeof password!=='string'||password.length<1||password.length>256)throw new CloudError(400,'Enter a valid email and password.');
-   let session;try{session=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email:email.trim(),password}});}catch(e){if(e.status===429||e.status===502)throw e;throw new CloudError(401,'Unable to sign in. Check your credentials.');}
+   const trimmedEmail=typeof email==='string'?email.trim():''; if(!trimmedEmail||trimmedEmail.length>254||!/^\S+@\S+\.\S+$/.test(trimmedEmail)||typeof password!=='string'||password.length<1||password.length>256)throw new CloudError(400,'Enter a valid email and password.');
+   let session;try{session=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email:trimmedEmail,password}});}catch(e){if(e.status===429||e.status===502||e.status===503||e.status===504)throw e;throw new CloudError(401,'Unable to sign in. Check your credentials.');}
    const token=bearer('Bearer '+session?.access_token);
    return {session,token,userId:await identity(token)};
  }
@@ -73,7 +73,7 @@ export function cloudService(config,{request=fetch,newRevision=()=>crypto.random
    if(!validRefresh(refreshToken))throw new CloudError(401,'Cloud sign-in required.');
    let session;
    try{session=await call('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:refreshToken}});}
-   catch(e){if(e.status===429||e.status===502)throw e;throw new CloudError(401,'Cloud sign-in expired.');}
+   catch(e){if(e.status===429||e.status===502||e.status===503||e.status===504)throw e;throw new CloudError(401,'Cloud sign-in expired.');}
    const token=bearer('Bearer '+session?.access_token);
    return sessionResult(session,token,await identity(token));
   },
