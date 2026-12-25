@@ -134,7 +134,7 @@ window.lifeInlineAnswer=async function(text,root){
  const generation=workspaceGeneration,controller=new AbortController();
  inlineControllers.add(controller);root.hidden=false;root.classList.add('life-inline-answer');root.replaceChildren();
  const message=document.createElement('p'),cancel=document.createElement('button');message.textContent='MOKSHAGNA AI is thinking…';cancel.type='button';cancel.textContent='Cancel request';cancel.onclick=()=>controller.abort();root.append(message,cancel);
- try{const data=await lifeRequest([{role:'user',text}],{signal:controller.signal,progress:t=>message.textContent=t});if(generation!==workspaceGeneration)return;root.replaceChildren();renderAnswer(root,data.answer);}
+ try{const data=await lifeRequest([{role:'user',text}],{signal:controller.signal,progress:t=>message.textContent=t});if(generation!==workspaceGeneration)return;root.replaceChildren();renderAnswer(root,data.answer);return data;}
  catch(e){if(generation===workspaceGeneration)root.textContent=controller.signal.aborted?'Request cancelled.':'Unable to answer: '+e.message;}
  finally{inlineControllers.delete(controller);}
 };
