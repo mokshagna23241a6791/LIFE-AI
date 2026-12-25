@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {businessEconomics,savingsProjection,studyCapacity,skillCoverage,objectiveSearch,nextActionQueue} from '../src/practical-tools.mjs';
 import {compareWorkspaces,mergeWorkspaces} from '../src/workspace-merge.mjs';
-import {evidenceSections,retrieveEvidence,evidencePrompt} from '../src/evidence-engine.mjs';
+import {evidenceSections,retrieveEvidence,evidencePrompt,checkEvidenceReferences} from '../src/evidence-engine.mjs';
 const p=(id='p1',over={})=>({id,objective:'Learn SQL',domain:'learning',metric:'Finish exercises',demo:true,steps:['Study','Practice'],done:[],...over});
 test('business profit and break-even exact',()=>assert.deepEqual(businessEconomics({price:100,unitCost:60,fixedCost:5000,units:200}),{revenue:20000,variableCost:12000,profit:3000,contribution:40,breakEvenUnits:125,marginPercent:15}));
 test('business loss and impossible break-even',()=>{const x=businessEconomics({price:50,unitCost:60,fixedCost:100,units:10});assert.equal(x.profit,-200);assert.equal(x.breakEvenUnits,null);});
@@ -47,3 +47,8 @@ test('document rejects oversize input',()=>assert.throws(()=>evidenceSections('x
 test('evidence prompt includes only supplied excerpts',()=>{const prompt=evidencePrompt('What changed?',[{id:'E2',page:3,text:'Sales rose'}]);assert.match(prompt,/E2/);assert.match(prompt,/untrusted/);assert.match(prompt,/insufficient/);assert.match(prompt,/Sales rose/);});
 test('evidence prompt refuses no passages',()=>assert.throws(()=>evidencePrompt('What changed?',[])));
 test('evidence prompt refuses arbitrary label',()=>assert.throws(()=>evidencePrompt('What changed?',[{id:'bad',text:'x'}])));
+
+test('reference audit finds selected labels',()=>assert.deepEqual(checkEvidenceReferences('Evidence [E1] and [E2]',[{id:'E1'},{id:'E2'}]),{used:['E1','E2'],unknown:[],status:'labels-match'}));
+test('reference audit flags unknown labels',()=>assert.deepEqual(checkEvidenceReferences('Based on [E1], [E99].',[{id:'E1'}]),{used:['E1'],unknown:['E99'],status:'unknown-reference'}));
+test('reference audit reports absent labels',()=>assert.equal(checkEvidenceReferences('No citation.',[{id:'E1'}]).status,'no-references'));
+test('reference audit deduplicates labels',()=>assert.deepEqual(checkEvidenceReferences('[E1], [E1]',[{id:'E1'}]).used,['E1']));
