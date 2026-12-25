@@ -17,7 +17,8 @@
   "vars": {
     "LIFE_CF_OPERATOR_PREVIEW": "false",
     "LIFE_CLOUD_ENABLED": "false",
-    "LIFE_CF_ACCESS_ENABLED": "false"
+    "LIFE_CF_ACCESS_ENABLED": "false",
+    "LIFE_SUPABASE_ACCESS_ENABLED": "false"
   },
   "durable_objects": {
     "bindings": [
