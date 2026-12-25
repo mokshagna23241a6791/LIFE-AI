@@ -1,12 +1,12 @@
 import {encyclopediaSources,responseMetadata} from '../src/research-evidence.mjs';
 import {createAdmissionGuard,validateChatEnvelope} from '../src/request-guard.mjs';
 export function createChatHandler({admission=createAdmissionGuard({maxConcurrent:2,maxPerMinute:5,maxPerDay:60})}={}){
-return async function handler(req,res){
+return async function handler(req,res,env=process.env){
  res.setHeader('Cache-Control','no-store');
  res.setHeader('X-Content-Type-Options','nosniff');
  res.setHeader('Referrer-Policy','no-referrer');
- if(process.env.VERCEL_ENV!=='preview')return res.status(503).json({error:'AI preview only'});
- const key=process.env.GROQ_API_KEY;
+ if(env.VERCEL_ENV!=='preview')return res.status(503).json({error:'AI preview only'});
+ const key=env.GROQ_API_KEY;
  const model='openai/gpt-oss-120b';
  if(!key)return res.status(503).json({error:'Groq credential missing'});
  if(!/^gsk_[A-Za-z0-9_-]+$/.test(key))return res.status(503).json({error:'Groq credential format invalid'});
