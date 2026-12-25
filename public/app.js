@@ -158,6 +158,7 @@ $('plan-form').addEventListener('submit', e => {
  const input=panel.querySelector('textarea');
  input.value=problem;
  input.focus();
+ panel.querySelector('form').requestSubmit();
 });
 const rupees=paise=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:paise%100===0?0:2,maximumFractionDigits:2}).format(paise/100);
 $('budget-form').addEventListener('submit',async e=>{e.preventDefault();$('budget-error').hidden=true;const button=e.currentTarget.querySelector('button[type=submit]');button.disabled=true;try{const r=await api('/api/budget',Object.fromEntries(new FormData(e.currentTarget)));$('budget-available').textContent=rupees(r.available);$('budget-available').classList.toggle('negative',r.available<0);$('budget-message').textContent=r.available<0?'Planned spending and savings exceed income. Review your inputs.':'Remaining after expenses and planned savings.';$('expenses-label').textContent=rupees(r.expenses);$('saving-label').textContent=rupees(r.saving);const max=Math.max(r.income,r.expenses,r.saving,1);$('expenses-bar').max=max;$('expenses-bar').value=r.expenses;$('saving-bar').max=max;$('saving-bar').value=r.saving;}catch(err){$('budget-error').textContent=err.message;$('budget-error').hidden=false;}finally{button.disabled=false;}});
