@@ -1,0 +1,54 @@
+import chat from '../api/chat.mjs';
+import cloud from '../api/cloud.mjs';
+import transcribe from '../api/transcribe.mjs';
+const routes=new Map([['/api/chat',{handler:chat,max:262144}],['/api/cloud',{handler:cloud,max:1700000}],['/api/transcribe',{handler:transcribe,max:3650000}]]);
+const safeHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
+function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:{...safeHeaders,...headers,'Content-Type':'application/json; charset=utf-8'}});}
+async function sameSecret(a,b){
+ if(typeof a!=='string'||typeof b!=='string'||a.length>256||b.length<32||b.length>256)return false;
+ const encoder=new TextEncoder();
+ const [x,y]=await Promise.all([a,b].map(v=>crypto.subtle.digest('SHA-256',encoder.encode(v))));
+ const u=new Uint8Array(x),v=new Uint8Array(y);let diff=0;for(let i=0;i<u.length;i++)diff|=u[i]^v[i];return diff===0;
+}
+async function readBounded(request,max){
+ const declared=request.headers.get('content-length');
+ if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>max))throw Object.assign(Error('Request exceeds capacity.'),{status:413});
+ if(!request.body)throw Object.assign(Error('JSON required.'),{status:400});
+ const reader=request.body.getReader();let size=0;const chunks=[];
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw Object.assign(Error('Request exceeds capacity.'),{status:413});}chunks.push(value);}}
+ finally{reader.releaseLock();}
+ const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw Object.assign(Error('Invalid JSON.'),{status:400});}
+}
+export function createWorker(){
+ return {async fetch(request,env){
+  const url=new URL(request.url),route=routes.get(url.pathname);
+  if(!route){
+   if(url.pathname.startsWith('/api/'))return json({error:'Unknown API endpoint.'},404);
+   if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed.'},405);
+   return env.ASSETS.fetch(request);
+  }
+  if(!['GET','POST'].includes(request.method))return json({error:'Method not allowed.'},405);
+  // Default is local-only. A separate operator secret enables manual synthetic API checks.
+  // Never embed this secret in the browser. Browser-based live AI requires a later Access integration.
+  if(env.LIFE_CF_OPERATOR_PREVIEW!=='true'||!await sameSecret(request.headers.get('x-mokshagna-preview-token'),env.LIFE_CF_PREVIEW_TOKEN)){
+   if(request.method==='GET')return json({configured:false,hosting:'cloudflare',mode:'local-only'});
+   return json({error:'Protected live preview is not enabled. Local tools remain available.'},503);
+  }
+  if(url.protocol!=='https:')return json({error:'HTTPS required.'},403);
+  let body;
+  if(request.method==='POST'){
+   if(request.headers.get('origin')!==url.origin)return json({error:'Origin rejected.'},403);
+   if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return json({error:'JSON required.'},415);
+   try{body=await readBounded(request,route.max);}catch(e){return json({error:e.status?e.message:'Unable to read request.'},e.status||400);}
+  }
+  const headers=Object.fromEntries(request.headers);headers.host=url.host;
+  delete headers['x-mokshagna-preview-token'];
+  const req={method:request.method,headers,body,query:Object.fromEntries(url.searchParams)};
+  let status=200,response;const outputHeaders={};
+  const res={setHeader(k,v){outputHeaders[k]=String(v);return this;},status(n){status=n;return this;},json(value){response=json(value,status,outputHeaders);return response;}};
+  const runtime={VERCEL_ENV:'preview',GROQ_API_KEY:env.GROQ_API_KEY,LIFE_CLOUD_ENABLED:env.LIFE_CLOUD_ENABLED,SUPABASE_URL:env.SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY:env.SUPABASE_PUBLISHABLE_KEY};
+  try{await route.handler(req,res,runtime);return response??json({error:'No API response.'},502);}catch{return json({error:'Preview service unavailable.'},502);}
+ }};
+}
+export default createWorker();
