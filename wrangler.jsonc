@@ -1,7 +1,7 @@
 {
   "name": "mokshagna-ai-preview",
   "main": "workers/index.mjs",
-  "compatibility_date": "2026-12-25",
+  "compatibility_date": "2026-12-01",
   "compatibility_flags": [
     "nodejs_compat"
   ],
@@ -16,6 +16,7 @@
   },
   "vars": {
     "LIFE_CF_OPERATOR_PREVIEW": "false",
-    "LIFE_CLOUD_ENABLED": "false"
+    "LIFE_CLOUD_ENABLED": "false",
+    "LIFE_CF_ACCESS_ENABLED": "false"
   }
 }
