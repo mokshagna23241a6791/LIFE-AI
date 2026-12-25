@@ -1,3 +1,5 @@
+import {sharedBudget} from './preview-budget.mjs';
+export {PreviewBudget} from './preview-budget.mjs';
 import {verifyAccessToken} from './access-token.mjs';
 import chat from '../api/chat.mjs';
 import cloud from '../api/cloud.mjs';
@@ -43,6 +45,10 @@ export function createWorker(){
    if(request.headers.get('origin')!==url.origin)return json({error:'Origin rejected.'},403);
    if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return json({error:'JSON required.'},415);
    try{body=await readBounded(request,route.max);}catch(e){return json({error:e.status?e.message:'Unable to read request.'},e.status||400);}
+  }
+  if(request.method==='POST'){
+   const budget=await sharedBudget(env,url.pathname==='/api/cloud'?'cloud':'provider');
+   if(!budget.allowed)return json({error:budget.status===429?'Shared preview request allowance reached. Retry later.':'Shared request protection unavailable.'},budget.status,budget.retryAfter?{'Retry-After':String(budget.retryAfter)}:{});
   }
   const headers=Object.fromEntries(request.headers);headers.host=url.host;
   delete headers['x-mokshagna-preview-token'];delete headers['cf-access-jwt-assertion'];delete headers.cookie;
