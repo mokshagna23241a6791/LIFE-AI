@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {zipSync,strToU8} from 'fflate';
-const base=resolve('dist'),requests=[],cloudCalls=[];
+const base=resolve('dist'),requests=[],cloudCalls=[];let lastEncryptedRequest=null;
 let cloudSnapshot=null,cloudRevision=0;
 const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.jpg':'image/jpeg','.svg':'image/svg+xml','.wasm':'application/wasm'};
 const server=createServer(async(req,res)=>{
@@ -21,6 +21,7 @@ const server=createServer(async(req,res)=>{
    if(value.action==='signout')return respond({signedOut:true});
    if(value.action==='load')return respond(cloudSnapshot??{revision:null,plans:[],updatedAt:null});
    if(value.revision!==(cloudSnapshot?.revision??null))return respond({error:'Cloud snapshot changed. Reload before saving.'},409);
+   if(value.action==='saveEncrypted'){lastEncryptedRequest=value;cloudSnapshot={revision:'revision-'+(++cloudRevision),encrypted:value.encrypted,updatedAt:'2026-12-25T00:00:00.000Z'};return respond(cloudSnapshot);}
    if(value.action==='save'){cloudSnapshot={revision:'revision-'+(++cloudRevision),plans:value.plans,updatedAt:'2026-12-25T00:00:00.000Z'};return respond(cloudSnapshot);}
    if(value.action==='delete'){cloudSnapshot=null;return respond({deleted:true});}
    return respond({error:'Invalid action'},400);
@@ -120,6 +121,19 @@ try{
  await enc.getByLabel('Backup passphrase').fill('fixture-backup-passphrase');await enc.locator('input[type=file]').setInputFiles(path);await enc.getByText('No new projects; existing IDs preserved.').waitFor();pass('encrypted restore decrypts successfully and preserves existing IDs');
  await enc.getByLabel('Backup passphrase').fill('wrong-fixture-passphrase');await enc.locator('input[type=file]').setInputFiles(path);await enc.getByText('Incorrect passphrase or damaged backup.').waitFor();pass('incorrect encrypted backup passphrase fails safely');
 
+ await page.locator('.navigation button[data-page="objectives"]').click();
+ const privateCard=page.locator('#objective-list .objective-card').filter({hasText:'Private profile objective'});await privateCard.waitFor();
+ const measure=privateCard.locator('.outcome-panel');await measure.getByLabel('Measurement unit').fill('minutes');await measure.getByLabel('Baseline value').fill('60');await measure.getByLabel('Target value').fill('30');await measure.getByLabel('Desired direction').selectOption('decrease');await measure.getByRole('button',{name:'Set measurable target'}).click();await measure.getByText('No measurements recorded yet.').waitFor();pass('numeric outcome setup persists');
+ await measure.getByLabel('Observed value').fill('45');await measure.getByLabel('Measurement evidence').fill('Synthetic sample');await measure.getByRole('button',{name:'Record measurement'}).click();await measure.getByText(/Measured improvement toward target: 50%/).waitFor();pass('outcome measurement computes actual improvement independently of task completion');
+ await privateCard.locator('input[data-step="0"]').check();await privateCard.getByText(/1 of \d+ steps complete/).waitFor();
+ const revision=privateCard.locator('.revision-panel');await revision.locator('summary').first().click();const oldSteps=await revision.getByLabel('Revised actions, one per line').inputValue();const first=oldSteps.split('\n')[0];await revision.getByLabel('Revised actions, one per line').fill(first+'\nNew controlled experiment');await revision.getByLabel('Reason for plan revision').fill('New synthetic evidence');await revision.getByRole('button',{name:'Review and apply revision'}).click();await privateCard.getByText('1 of 2 steps complete',{exact:true}).waitFor();await privateCard.locator('.revision-panel summary').first().click();await privateCard.getByText('Prior plans (1)',{exact:true}).waitFor();pass('action revision preserves unchanged completed action and prior plan history');
+ await page.locator('.nav[data-page="settings"]').click();
+ await cloud.getByLabel('Cloud email').fill('fixture@example.test');await cloud.getByLabel('Cloud password').fill('synthetic-password');await cloud.getByRole('button',{name:'Sign in to cloud'}).click();await cloud.getByRole('button',{name:'Load cloud backup'}).click();await cloud.getByText('No cloud backup exists yet.').waitFor();
+ await cloud.getByLabel('Cloud backup passphrase').fill('synthetic-cloud-passphrase');await cloud.getByRole('button',{name:'Save encrypted cloud backup'}).click();await cloud.getByText('Encrypted cloud backup saved. The passphrase was not sent.').waitFor();assert.ok(lastEncryptedRequest.encrypted);assert.equal(Object.hasOwn(lastEncryptedRequest,'plans'),false);assert.ok(!JSON.stringify(lastEncryptedRequest).includes('synthetic-cloud-passphrase'));assert.ok(!JSON.stringify(lastEncryptedRequest).includes('Private profile objective'));pass('cloud encryption uploads only ciphertext, not passphrase or readable projects');
+ await cloud.getByRole('button',{name:'Load cloud backup'}).click();await cloud.getByText('Encrypted cloud backup loaded. Unlock locally with your passphrase.').waitFor();assert.ok(await cloud.getByRole('button',{name:'Back up current workspace'}).isDisabled());assert.ok(await cloud.getByRole('button',{name:'Restore new projects locally'}).isDisabled());pass('encrypted cloud snapshot is locked and cannot be silently downgraded');
+ await cloud.getByLabel('Cloud backup passphrase').fill('incorrect-cloud-passphrase');await cloud.getByRole('button',{name:'Unlock encrypted cloud backup'}).click();await cloud.getByText('Incorrect passphrase or damaged backup.').waitFor();pass('incorrect encrypted cloud passphrase fails locally');
+ await cloud.getByLabel('Cloud backup passphrase').fill('synthetic-cloud-passphrase');await cloud.getByRole('button',{name:'Unlock encrypted cloud backup'}).click();await cloud.getByText(/Encrypted backup unlocked locally: 2 projects/).waitFor();assert.equal(await cloud.getByLabel('Cloud backup passphrase').inputValue(),'');pass('cloud ciphertext decrypts locally and clears passphrase');
+ await cloud.getByRole('button',{name:'Delete cloud backup'}).click();await cloud.getByText('Cloud backup deleted. Local projects unchanged.').waitFor();await cloud.getByRole('button',{name:'Sign out of cloud'}).click();await cloud.getByRole('button',{name:'Sign in to cloud'}).waitFor();
  await page.locator('.navigation button[data-page="tools"]').click();const mission=page.locator('#mission-workspace');
  await mission.getByLabel('Goal or intended outcome').fill('Reduce sample order delays');await mission.getByLabel('Success criterion').fill('Median processing time 30 minutes');
  const beforeMission=requests.length;await mission.getByRole('button',{name:'Assess mission locally'}).click();await mission.getByText(/1 of 7 briefing fields provided/).waitFor();assert.equal(requests.length,beforeMission);pass('mission local diagnosis reports missing context without network request');
