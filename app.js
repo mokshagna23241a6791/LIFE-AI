@@ -1,0 +1,194 @@
+const $=id=>document.getElementById(id);
+const icons={home:'<path d="m3 10 9-7 9 7v10H4V10"/><path d="M9 20v-7h6v7"/>',spark:'<path d="m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2Z"/>',target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',calculator:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2m4 0h2m-8 4h2m4 0h2m-8 4h2m4 0h2"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',moon:'<path d="M20.5 15A9 9 0 0 1 9 3.5 9 9 0 1 0 20.5 15Z"/>',plus:'<path d="M12 5v14M5 12h14"/>','arrow-up-right':'<path d="M6 18 18 6M7 6h11v11"/>','arrow-right':'<path d="M4 12h15m-6-6 6 6-6 6"/>',shield:'<path d="M12 3 4 6v6c0 4 3.5 7 8 9 4.5-2 8-5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',check:'<path d="m5 12 4 4L19 6"/>',chart:'<path d="M4 19h16M6 15l4-5 4 3 5-7"/><path d="M15 6h4v4"/>',business:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v3h4v-3"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 4h6v4h-6a2 2 0 0 1 0-4Z"/>',shirt:'<path d="m8 4-6 4 3 5 3-2v10h8V11l3 2 3-5-6-4c-1 3-7 3-8 0Z"/>',food:'<path d="M4 3v7c0 2 1 3 3 3V3m3 0v7c0 2-1 3-3 3v8M17 3c-3 3-4 6-4 10h4v8M17 3v10"/>',learn:'<path d="m2 8 10-5 10 5-10 5L2 8Zm4 2v6c4 3 8 3 12 0v-6m4-2v7"/>',career:'<path d="M4 19h16M6 16V9m6 7V4m6 12v-5"/>',bag:'<path d="M5 8h14l2 13H3L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"/>'};
+const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[name]??icons.spark}</svg>`;
+function paintIcons(root=document){root.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=svg(el.dataset.icon);});}
+const domains=[{id:'business',name:'Business',desc:'Build smarter. Grow sustainably.',icon:'business',color:'mint',sample:'I want to understand why a fictional clothing business earns less profit even when sales increase.'},{id:'finance',name:'Money',desc:'Make better everyday decisions.',icon:'wallet',color:'gold',sample:'Create a monthly budget for a fictional income of ₹30,000.'},{id:'fashion',name:'Style',desc:'Find your personal expression.',icon:'shirt',color:'purple',sample:'Plan three smart-casual outfits using clothes I already own.'},{id:'food',name:'Food',desc:'Plan meals with what you have.',icon:'food',color:'pink',sample:'Plan affordable meals using rice, dal, vegetables and eggs.'},{id:'learning',name:'Learning',desc:'Understand more. Remember more.',icon:'learn',color:'blue',sample:'Build a study plan for understanding binary search independently.'},{id:'career',name:'Career',desc:'Turn skills into opportunities.',icon:'career',color:'blue',sample:'Develop practical business analysis skills through a simulated workplace task.'},{id:'consumer',name:'Consumer',desc:'Navigate purchases and refunds.',icon:'bag',color:'gold',sample:'Organise a fictional warranty request for defective headphones.'}];
+const domainName=id=>domains.find(d=>d.id===id)?.name??'Everyday life';
+const storageKey='life-ai-objectives-v1';const themeKey='life-ai-theme';
+let objectives=[], filter='all', deleting=null, toastTimer, liveAvailable=false;
+function validSaved(x){return x && typeof x.id==='string'&&typeof x.objective==='string'&&x.objective.length<=2400&&typeof x.domain==='string'&&typeof x.metric==='string'&&Array.isArray(x.steps)&&x.steps.length>0&&x.steps.length<=8&&x.steps.every(s=>typeof s==='string'&&s.length<=600)&&Array.isArray(x.done)&&x.done.every(i=>Number.isInteger(i)&&i>=0&&i<x.steps.length)&&typeof x.demo==='boolean';}
+try{const stored=JSON.parse(localStorage.getItem(storageKey)??'[]');if(Array.isArray(stored))objectives=stored.filter(validSaved).slice(0,100);const theme=localStorage.getItem(themeKey);if(theme==='light'||theme==='dark')document.documentElement.dataset.theme=theme;}catch{objectives=[];}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+function icon(name,cls=''){const e=el('span',cls);e.dataset.icon=name;e.innerHTML=svg(name);return e;}
+function toast(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,3500);}
+const portable = typeof portableBackend==='function' ? portableBackend() : null;
+const account = portable ? {} : await fetch("/api/account/session",{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).catch(()=>({offline:true}));
+if(account.offline){document.body.textContent="Connection interrupted. Reload to reconnect to your workspace.";throw Error("Session unavailable")}
+if(account.name){
+  objectives = account.plans.filter(validSaved);
+  $('account').textContent='Sign out';
+  $('identity').textContent=account.name;
+  $('storage-note').textContent='Local account';
+}
+const channel = portable || !window.BroadcastChannel ? {postMessage(){}} : new BroadcastChannel('life-account');
+channel.onmessage=()=>location.reload();
+let registering=false;
+$('account').onclick=async()=>{
+  if(!account.name)return $('auth').showModal();
+  try{
+    await api('/api/account/logout',{});
+    channel.postMessage('logout');
+    location.reload();
+  }catch{toast('Unable to sign out. Try again.')}
+};
+$('dismiss').onclick=()=>$('auth').close();
+$('auth').onclose=()=>{$('credentials').reset();$('auth-error').textContent=''};
+$('switch').onclick=()=>{
+  registering=!registering;
+  $('auth-title').textContent=registering?'Create account':'Welcome back';
+  $('submit-auth').textContent=registering?'Create account':'Sign in';
+  $('switch').textContent=registering?'Already registered? Sign in':'Create a local account';
+  $('password').autocomplete=registering?'new-password':'current-password';
+  $('auth-error').textContent='';
+};
+$('credentials').onsubmit=async e=>{
+  e.preventDefault();
+  $('submit-auth').disabled=true;
+  try{
+    const session=await api('/api/account/'+(registering?'register':'login'),{name:$('username').value,password:$('password').value});
+    if(portable){
+      Object.assign(account,session);
+      objectives=account.plans.filter(validSaved);
+      $('auth').close();
+      $('identity').textContent=account.name;
+      $('storage-note').textContent='Device profile';
+      $('account').textContent='Sign out';
+      filter='all';
+      renderObjectives();
+      renderCounts();
+      navigate('objectives');
+      return;
+    }
+    channel.postMessage('login');
+    location.reload();
+  }catch(err){$('auth-error').textContent=err.message}
+  finally{$('submit-auth').disabled=false}
+};
+let saving=false;
+async function persist(next){
+  if(saving)return false;
+  saving=true;
+  try{
+    if(account.name){
+      const saved=await api('/api/account/save',{name:account.name,plans:next,rev:account.rev});
+      account.rev=saved.rev;
+    }else localStorage.setItem(storageKey,JSON.stringify(next));
+    objectives=next;
+    renderObjectives();
+    renderCounts();
+    return true;
+  }catch{toast('Save failed. Reload to check your session and latest plans.');return false;}
+  finally{saving=false}
+}
+function updateTheme(){const dark=document.documentElement.dataset.theme==='dark';$('theme').setAttribute('aria-label',dark?'Switch to light theme':'Switch to dark theme');$('theme').querySelector('[data-icon]').innerHTML=svg(dark?'sun':'moon');}
+function toggleTheme(){document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem(themeKey,document.documentElement.dataset.theme);}catch{}updateTheme();}
+$('theme').addEventListener('click',toggleTheme);$('settings-theme').addEventListener('click',toggleTheme);
+const mobileQuery=matchMedia('(max-width: 760px)');
+function syncMenuAccessibility(){const open=$('sidebar').classList.contains('open');$('sidebar').inert=mobileQuery.matches&&!open;$('main').inert=mobileQuery.matches&&open;}
+function closeMenu(){ $('sidebar').classList.remove('open');$('backdrop').hidden=true;$('menu').setAttribute('aria-expanded','false');syncMenuAccessibility(); }
+mobileQuery.addEventListener('change',closeMenu);
+$('menu').addEventListener('click',()=>{const open=$('sidebar').classList.toggle('open');$('backdrop').hidden=!open;$('menu').setAttribute('aria-expanded',String(open));syncMenuAccessibility();if(open)$('sidebar').querySelector('button').focus();});$('backdrop').addEventListener('click',()=>{closeMenu();$('menu').focus();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('sidebar').classList.contains('open')){closeMenu();$('menu').focus();}});
+const pages={home:"Overview",plan:"Planner",objectives:"Objectives",tools:"Tools",settings:"Settings"};
+function navigate(page,domain,focus=true){if(!Object.hasOwn(pages,page))page='home';if(domain&&domains.some(d=>d.id===domain)&&domain!==$('domain').value){
+  $('domain').value=domain;
+  resetPreview();
+}document.querySelectorAll('.page').forEach(s=>{const active=s.id===`page-${page}`;s.hidden=!active;s.classList.toggle('active-page',active);});document.querySelectorAll('.nav').forEach(b=>{const active=b.dataset.page===page && (!b.dataset.domain || (domain&&b.dataset.domain===domain)) && !(b.dataset.page==='plan'&&!b.dataset.domain&&domain);b.classList.toggle('active',Boolean(active));if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});$('crumb').textContent=pages[page];closeMenu();window.scrollTo({top:0,behavior:'instant'});if(focus){const heading=document.querySelector(`#page-${page} h1`);heading.tabIndex=-1;heading.focus({preventScroll:true});}if(location.hash!==`#${page}`)history.replaceState(null,'',`#${page}`);}
+function buildDomains(){const general=new Option('Everyday life','general');$('domain').append(general);for(const d of domains){$('domain').append(new Option(d.name,d.id));const b=el('button','nav');b.dataset.page='plan';b.dataset.domain=d.id;b.append(icon(d.icon),document.createTextNode(d.name));$('domain-nav').append(b);const card=el('button','space-card');card.dataset.page='plan';card.dataset.domain=d.id;card.append(icon(d.icon,`card-icon ${d.color}`),icon('arrow-up-right','card-arrow'),el('h3','',d.name),el('p','',d.desc));$('space-grid').append(card);}}
+function renderCounts(){const total=objectives.reduce((n,o)=>n+o.steps.length,0);const done=objectives.reduce((n,o)=>n+new Set(o.done).size,0);const pct=total?Math.round(done/total*100):0;$('nav-count').textContent=objectives.length;$('home-count').textContent=objectives.length;$('home-steps').replaceChildren(document.createTextNode(String(done)),el('span','',`/${total}`));$('home-percent').textContent=`${pct}%`;$('home-progress').value=pct;$('home-progress').textContent=`${pct}%`;$('objective-total').textContent=`${objectives.length} OBJECTIVE${objectives.length===1?'':'S'}`;}
+function renderObjectives(){const list=$('objective-list');list.replaceChildren();const shown=objectives.filter(o=>filter==='all'||(filter==='done'?new Set(o.done).size===o.steps.length:new Set(o.done).size<o.steps.length));if(!shown.length){const empty=el('article','panel objective-empty');empty.append(el('h2','',objectives.length?'No matching objectives':'Your next step starts here.'),el('p','',objectives.length?'Choose another filter.':'Create a plan and save it to track your progress.'));const button=el('button','primary','Plan a solution');button.dataset.page='plan';empty.append(button);list.append(empty);return;}for(const o of shown){const card=el('article','panel objective-card');const head=el('div','objective-head');const title=el('div');title.append(el('p','eyebrow muted',`${domainName(o.domain).toUpperCase()} / ${o.demo?'LOCAL PLAN':'AI PLAN'}`),el('h2','',o.objective));const del=el('button','icon-btn');del.type='button';del.setAttribute('aria-label',`Delete objective: ${o.objective}`);del.append(icon('trash'));del.addEventListener('click',()=>confirmDelete(o.id));head.append(title,del);card.append(head);const meta=el('div','objective-meta');const completed=new Set(o.done).size;meta.append(el('span','',`${completed} of ${o.steps.length} steps complete`),el('strong','',`${Math.round(completed/o.steps.length*100)}%`));const bar=el('progress');bar.max=o.steps.length;bar.value=completed;bar.setAttribute('aria-label','Objective completion');card.append(meta,bar);const steps=el('div','check-steps');o.steps.forEach((s,i)=>{const label=el('label','check-step');const checkbox=el('input');checkbox.type='checkbox';checkbox.checked=o.done.includes(i);checkbox.dataset.objective=o.id;checkbox.dataset.step=String(i);checkbox.addEventListener('change',async()=>{const done=new Set(o.done);if(checkbox.checked)done.add(i);else done.delete(i);if(await persist(objectives.map(item=>item.id===o.id?{...item,done:[...done]}:item))){const next=[...document.querySelectorAll('input[data-objective]')].find(e=>e.dataset.objective===o.id&&e.dataset.step===String(i));next?.focus();}else checkbox.checked=!checkbox.checked;});label.append(checkbox,el('span','',s));steps.append(label);});card.append(steps);const metric=el('p','limitations',`Success metric: ${o.metric}`);card.append(metric);list.append(card);}}
+function confirmDelete(id){deleting=id;$('dialog-title').textContent=id==='all'?'Delete all saved objectives?':'Delete this objective?';$('dialog-message').textContent='This removes the selected data from this workspace and cannot be undone.';$('confirm-dialog').showModal();$('cancel-delete').focus();}
+$('cancel-delete').addEventListener('click',()=>$('confirm-dialog').close());$('confirm-delete').addEventListener('click',async()=>{const next=deleting==='all'?[]:objectives.filter(o=>o.id!==deleting);if(await persist(next)){ $('confirm-dialog').close();toast('Saved data deleted.');}});$('clear').addEventListener('click',()=>{if(objectives.length)confirmDelete('all');else toast('There are no saved objectives.');});
+$('export').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({version:1,objectives},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download='life-ai-objectives.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Export prepared.');});
+let revision = 0;
+function resetPreview() {
+  revision++;
+  $('result').hidden = true;
+  $('result-empty').hidden = false;
+  $('plan-error').hidden = true;
+  $('problem').removeAttribute('aria-invalid');
+  const length = $('problem').value.trim().length;
+  $('char-count').textContent = `${length.toLocaleString('en-IN')} / 2,000`;
+  if (!$('generate').disabled) updateLabel();
+}
+function updateLabel() {
+  $('generate-label').textContent = $('live').checked ? 'Generate AI plan' : 'Generate local plan';
+}
+function readGoal(input, alert) {
+  const text = input.value.trim();
+  if (text && text.length <= 2000) return text;
+  alert.textContent = 'Enter 1–2,000 characters after trimming spaces.';
+  alert.hidden = false;
+  input.setAttribute('aria-invalid', 'true');
+  input.focus();
+}
+$('domain').addEventListener('change', resetPreview);
+$('live').addEventListener('change', resetPreview);
+$('problem').addEventListener('input', resetPreview);
+$('sample').addEventListener('click', () => {
+  $('problem').value = domains.find(d=>d.id===$('domain').value)?.sample ??
+    'I want to organise my study week around three important objectives.';
+  resetPreview();
+  $('problem').focus();
+});
+$('quick-problem').addEventListener('input', () => {
+  $('quick-error').hidden = true;
+  $('quick-problem').removeAttribute('aria-invalid');
+});
+$('quick-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = readGoal($('quick-problem'), $('quick-error'));
+  if (!text) return;
+  $('problem').value = text;
+  $('domain').value = 'general';
+  resetPreview();
+  navigate('plan');
+  $('problem').focus();
+});
+async function api(path,body){if(portable)return portable(path,body);const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});const data=await response.json();if(!response.ok)throw new Error(data.error?.message??'Request failed. Try again.');return data;}
+function renderResult(r){const root=$('result');root.replaceChildren();$('result-empty').hidden=true;root.hidden=false;const head=el('div','result-top');head.append(el('span','eyebrow muted','YOUR ACTION PLAN'),el('span','mode-pill',r.demo?'LOCAL TEMPLATE':'LIVE AI'));root.append(head,el('h2','result-objective',r.objective));const steps=el('ol','result-steps');r.steps.forEach((s,i)=>{const li=el('li');li.append(el('span','step-index',String(i+1).padStart(2,'0')),el('span','',s));steps.append(li);});root.append(steps);const metric=el('div','metric-block');metric.append(el('span','text-tag','SUCCESS METRIC'),el('p','',r.metric));root.append(metric);const limits=el('div','limitations');limits.append(el('strong','','Limitations'));const ul=el('ul');r.limitations.forEach(s=>ul.append(el('li','',s)));limits.append(ul);root.append(limits);const save=el('button','primary full');save.append(icon('plus'),document.createTextNode('Save objective'),icon('arrow-right','push-right'));save.addEventListener('click',async()=>{if(objectives.length>=100){toast('Maximum 100 saved objectives. Delete one first.');return;}if(await persist([{id:crypto.randomUUID(),objective:r.objective,domain:r.domain,steps:r.steps,metric:r.metric,limitations:r.limitations,demo:r.demo,done:[],createdAt:new Date().toISOString()},...objectives])){$('plan-form').reset();
+    resetPreview();toast('Objective saved.');navigate('objectives');}});root.append(save);}
+$('plan-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if ($('generate').disabled) return;
+  const problem = readGoal($('problem'), $('plan-error'));
+  if (!problem) return;
+  const current = revision;
+  const live = liveAvailable && $('live').checked;
+  $('plan-error').hidden = true;
+  $('generate').disabled = $('live').disabled = true;
+  $('generate-label').textContent = 'Generating plan…';
+  $('result-panel').setAttribute('aria-busy','true');
+  $('result').hidden = true;
+  $('result-empty').hidden = false;
+  try {
+    const plan = await api('/api/workflow/preview', {
+      problem, domain: $('domain').value, mode: live ? 'live' : 'local'
+    });
+    if (current !== revision) return;
+    renderResult(plan);
+    if (!$('page-plan').hidden) $('result').focus();
+  } catch {
+    if (current !== revision) return;
+    $('result').hidden = true;
+    $('result-empty').hidden = false;
+    $('plan-error').textContent = 'Plan unavailable. Check your connection and try again.';
+    $('plan-error').hidden = false;
+  } finally {
+    $('generate').disabled = $('live').disabled = false;
+    updateLabel();
+    if (!$('plan-error').hidden) {
+      $('generate-label').textContent = live ? 'Retry AI plan' : 'Retry local plan';
+      $('generate').focus();
+    }
+    $('result-panel').removeAttribute('aria-busy');
+  }
+});
+const rupees=paise=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:paise%100===0?0:2,maximumFractionDigits:2}).format(paise/100);
+$('budget-form').addEventListener('submit',async e=>{e.preventDefault();$('budget-error').hidden=true;const button=e.currentTarget.querySelector('button[type=submit]');button.disabled=true;try{const r=await api('/api/budget',Object.fromEntries(new FormData(e.currentTarget)));$('budget-available').textContent=rupees(r.available);$('budget-available').classList.toggle('negative',r.available<0);$('budget-message').textContent=r.available<0?'Planned spending and savings exceed income. Review your inputs.':'Remaining after expenses and planned savings.';$('expenses-label').textContent=rupees(r.expenses);$('saving-label').textContent=rupees(r.saving);const max=Math.max(r.income,r.expenses,r.saving,1);$('expenses-bar').max=max;$('expenses-bar').value=r.expenses;$('saving-bar').max=max;$('saving-bar').value=r.saving;}catch(err){$('budget-error').textContent=err.message;$('budget-error').hidden=false;}finally{button.disabled=false;}});
+document.addEventListener('click',e=>{const link=e.target.closest('[data-page]');if(link){e.preventDefault();navigate(link.dataset.page,link.dataset.domain);}const f=e.target.closest('[data-filter]');if(f){filter=f.dataset.filter;document.querySelectorAll('[data-filter]').forEach(b=>{const active=b===f;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});renderObjectives();}});
+async function status(){if(portable){
+    $('provider-status').textContent='On-device planning. No AI service connected.';
+    $('provider-badge').textContent='DEVICE';
+    return;
+  }try{const r=await fetch('/api/status');if(!r.ok)throw new Error();const data=await r.json();liveAvailable=Boolean(data.liveAvailable);$('live-control').hidden=!liveAvailable;$('provider-status').textContent=liveAvailable?'Optional live provider configured. Local mode remains the default.':'Local rule-based planning. No AI API credentials are active.';$('provider-badge').textContent=liveAvailable?'LIVE OPTIONAL':'LOCAL';}catch{$('provider-status').textContent='Server status unavailable. Check your local connection.';$('provider-badge').textContent='OFFLINE';}}
+buildDomains();paintIcons();updateTheme();renderCounts();renderObjectives();$('date-label').textContent=new Intl.DateTimeFormat('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());navigate(location.hash.slice(1)||'home',undefined,false);status();
