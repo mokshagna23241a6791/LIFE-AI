@@ -113,6 +113,12 @@ try{
  await cloud.getByRole('button',{name:'Apply reviewed merge locally'}).click();await cloud.getByText(/Merged 2 projects locally/).waitFor();assert.equal(cloudCalls.filter(x=>x==='save').length,savesBefore);pass('reviewed cloud merge preserves local choice without automatic upload');
  await cloud.getByRole('button',{name:'Delete cloud backup'}).click();await cloud.getByText('Cloud backup deleted. Local projects unchanged.').waitFor();assert.equal(cloudSnapshot,null);pass('cloud deletion is independent of local project deletion');
  await cloud.getByRole('button',{name:'Sign out of cloud'}).click();await cloud.getByRole('button',{name:'Sign in to cloud'}).waitFor();pass('cloud sign-out clears UI session');
+ const enc=page.locator('#encrypted-backup');await enc.getByLabel('Backup passphrase').fill('fixture-backup-passphrase');
+ const downloadPromise=page.waitForEvent('download');await enc.getByRole('button',{name:'Download encrypted backup'}).click();const encryptedFile=await downloadPromise;const path=await encryptedFile.path();const savedBackup=JSON.parse(await readFile(path,'utf8'));
+ assert.equal(savedBackup.format,'mokshagna-encrypted-backup-v1');assert.ok(!JSON.stringify(savedBackup).includes('Private profile objective'));assert.equal(await enc.getByLabel('Backup passphrase').inputValue(),'');pass('encrypted backup download contains ciphertext and clears passphrase');
+ await enc.getByLabel('Backup passphrase').fill('fixture-backup-passphrase');await enc.locator('input[type=file]').setInputFiles(path);await enc.getByText('No new projects; existing IDs preserved.').waitFor();pass('encrypted restore decrypts successfully and preserves existing IDs');
+ await enc.getByLabel('Backup passphrase').fill('wrong-fixture-passphrase');await enc.locator('input[type=file]').setInputFiles(path);await enc.getByText('Incorrect passphrase or damaged backup.').waitFor();pass('incorrect encrypted backup passphrase fails safely');
+
  await page.setViewportSize({width:390,height:844});await page.locator('#menu').click();await page.locator('.navigation button[data-page="tools"]').click();await page.locator('#decision-lab').getByRole('button',{name:'Compare alternatives'}).waitFor();pass('mobile navigation reaches decision lab');
  assert.deepEqual(errors,[]);pass('no uncaught browser errors during smoke checks');console.log('BROWSER CHECKS PASSED:',checks);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
